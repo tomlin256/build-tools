@@ -20,7 +20,8 @@
 #   - a <ref> that names no commit;
 #   - a tag whose name is not "v" followed by the VERSION that the tag holds;
 #   - a <dir> whose last part starts with "build", which a project's .gitignore leaves out of a commit;
-#   - a <dir> that holds a file which its MANIFEST does not list (.DS_Store excepted), or a MANIFEST that it cannot read.
+#   - a <dir> that holds a file which its MANIFEST does not list (.DS_Store excepted), or a MANIFEST that it cannot read;
+#   - a <dir> in a git work tree whose ignore rules match some of the copy's files and not all, so that a commit would hold only part.
 #
 # test_copy (tests/check_copy_fixtures.cmake) holds it.
 
@@ -159,6 +160,79 @@ endif()
 file(ARCHIVE_EXTRACT INPUT "${stage}/payload.tar" DESTINATION "${stage}/payload" TOUCH)
 file(GLOB_RECURSE new_files RELATIVE "${stage}/payload" "${stage}/payload/*")
 list(SORT new_files)
+
+# ── what git would take of it ────────────────────────────────────────────────
+# An ignore rule of the repository that DEST is in can match some of the copy's files and not others, as build* matches the modules,
+# and git add would then leave those out of the commit without a word. A copy that the repository takes nothing of is a scratch copy,
+# and is left to its owner. A file that git tracks already is taken whatever the rules say.
+set(inside "${dest}")
+while(NOT IS_DIRECTORY "${inside}")
+    get_filename_component(inside "${inside}" DIRECTORY)
+endwhile()
+# git_there(<rc> <output> <error> <arguments>...): git in the repository of the nearest directory of DEST that exists.
+function(git_there rc_var out_var err_var)
+    execute_process(COMMAND "${git_program}" -C "${inside}" ${ARGN}
+        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    set(${rc_var} "${rc}" PARENT_SCOPE)
+    set(${out_var} "${out}" PARENT_SCOPE)
+    set(${err_var} "${err}" PARENT_SCOPE)
+endfunction()
+git_there(rc in_work_tree err rev-parse --is-inside-work-tree)
+string(STRIP "${in_work_tree}" in_work_tree)
+if(NOT rc EQUAL 0)
+    # git fails where there is no repository, which leaves nothing to ask, and also where there is one that it will not read.
+    set(up "${inside}")
+    while(TRUE)
+        if(EXISTS "${up}/.git")
+            file(REMOVE_RECURSE "${stage}")
+            message(FATAL_ERROR "git cannot say what ${up} would take of the copy, and nothing is changed:\n${err}")
+        endif()
+        get_filename_component(parent "${up}" DIRECTORY)
+        if(parent STREQUAL up)
+            break()
+        endif()
+        set(up "${parent}")
+    endwhile()
+elseif(in_work_tree STREQUAL "true")
+    file(RELATIVE_PATH to_dest "${inside}" "${dest}")
+    set(targets "")
+    foreach(path IN LISTS new_files ITEMS MANIFEST)
+        if(to_dest STREQUAL "")
+            list(APPEND targets "${path}")
+        else()
+            list(APPEND targets "${to_dest}/${path}")
+        endif()
+    endforeach()
+    git_there(rc ignored err check-ignore -- ${targets})
+    if(NOT rc EQUAL 0 AND NOT rc EQUAL 1)
+        file(REMOVE_RECURSE "${stage}")
+        message(FATAL_ERROR "git check-ignore failed in ${inside}, and nothing is changed\n${err}")
+    endif()
+    string(REGEX REPLACE "\n$" "" ignored "${ignored}")
+    string(REPLACE "\n" ";" ignored "${ignored}")
+    list(LENGTH ignored ignored_count)
+    list(LENGTH targets target_count)
+    if(ignored_count GREATER 0 AND ignored_count LESS target_count)
+        file(REMOVE_RECURSE "${stage}")
+        git_there(rc prefix err rev-parse --show-prefix)
+        string(STRIP "${prefix}" prefix)
+        string(REGEX REPLACE "/$" "" copy_path "${prefix}${to_dest}")
+        string(REGEX REPLACE "/$" "" prefix "${prefix}")
+        set(left_out "")
+        foreach(path IN LISTS ignored)
+            if(NOT prefix STREQUAL "")
+                set(path "${prefix}/${path}")
+            endif()
+            string(APPEND left_out "\n  ${path}")
+        endforeach()
+        message(FATAL_ERROR "DEST ${dest}: git would take this copy only in part, and nothing is changed. An ignore rule of its "
+            "repository leaves out:${left_out}\n"
+            "and git add would leave them out of the commit without a word. git check-ignore -v <file> names the rule. Re-include the "
+            "copy on a later line of the repository's .gitignore with\n"
+            "  !/${copy_path}/**\n"
+            "and run this again.")
+    endif()
+endif()
 
 foreach(path IN LISTS old_files)
     file(REMOVE "${dest}/${path}")

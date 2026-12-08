@@ -26,8 +26,10 @@ ctest --preset debug-macos-arm64
   `BUILD_TOOLS_<NAME>`, modules `build_tools_<design>.cmake`, checks `check_<name>.cmake`. A function takes values and
   returns results in variables that the caller names; where a message must name a project's option, the caller passes its
   name. A project keeps its own option, cache variable and test names.
-- Function names are global in CMake, so a configure holds one copy of build-tools: every module includes
-  `build_tools_copy.cmake` before anything else (`test_one_copy`), and only a top-level project includes build-tools.
+- Function names are global in CMake, so a configure holds one version of each module: every module includes
+  `build_tools_copy.cmake` before anything else and no other file of build-tools, and a second copy's module is taken only
+  where it is byte for byte the first's. The guards of two releases can both run, so the guard defines no function or macro
+  and its two global properties keep their names (`test_one_copy`).
 - The payload lands in projects whose own checks read every file. It points at no issue and into no `docs/plans/`, it
   holds no text that reads as a `FetchContent_Declare` call, and its scripts require exactly CMake 4.0.
 - A test works under a directory with a new name each run: on the container's bind mount, a process that enters a
@@ -46,5 +48,5 @@ ctest --preset debug-macos-arm64
   holds and how it is run, and it takes its subject as a parameter, so that a hand-made change to a scratch copy must
   fail it. A new check ships with accept and reject cases.
 - Build trees are `build/<kind>-<os>-<arch>`. The projects that take build-tools ignore other names that start with
-  `build` too: no directory that they copy is named that way, and where a project's pattern also matches files
-  (`build*`), which the modules' names do, its `.gitignore` re-includes the copy (`!/cmake/shared/**`).
+  `build` too, so no directory that they copy is named that way. A pattern that also matches files (`build*`) matches the
+  modules: `vendor.cmake` refuses a copy that a project's repository would take only in part.
