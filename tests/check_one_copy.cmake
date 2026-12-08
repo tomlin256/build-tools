@@ -15,7 +15,9 @@
 # Two plain modules that define one function show that the case the guard refuses is live on the running CMake: after a subproject
 # includes the second, the parent's own call runs the second's function.
 #
-# SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the module and must fail here.
+# Every other module of SOURCE_DIR/modules includes the guard before it does anything else.
+#
+# SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the modules and must fail here.
 
 cmake_minimum_required(VERSION 4.0)
 
@@ -143,8 +145,26 @@ if(NOT r_rc EQUAL 0 OR at EQUAL -1)
                            "covers has changed on CMake ${CMAKE_VERSION}: ${r_text}")
 endif()
 
+# ── every module includes the guard first ────────────────────────────────────
+file(GLOB modules "${SOURCE_DIR}/modules/*.cmake")
+list(REMOVE_ITEM modules "${guard}")
+if(NOT modules)
+    string(APPEND failures "\n  ${SOURCE_DIR}/modules holds no module beside the guard, so none was checked")
+endif()
+set(first_line [[include("${CMAKE_CURRENT_LIST_DIR}/build_tools_copy.cmake")]])
+foreach(module IN LISTS modules)
+    file(READ "${module}" text)
+    string(REGEX REPLACE "(^|\n)[ \t]*#[^\n]*" "\\1" code "${text}")
+    string(REGEX REPLACE "^[ \t\r\n]+" "" code "${code}")
+    string(FIND "${code}" "${first_line}" at)
+    math(EXPR cases "${cases} + 1")
+    if(NOT at EQUAL 0)
+        string(APPEND failures "\n  ${module}: its first command is not ${first_line}")
+    endif()
+endforeach()
+
 if(NOT failures STREQUAL "")
     message(FATAL_ERROR "test_one_copy failed:${failures}")
 endif()
 file(REMOVE_RECURSE "${SCRATCH_DIR}")
-message(STATUS "test_one_copy: ok (${cases} configures on CMake ${CMAKE_VERSION})")
+message(STATUS "test_one_copy: ok (${cases} cases on CMake ${CMAKE_VERSION})")

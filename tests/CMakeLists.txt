@@ -24,3 +24,42 @@ add_test(NAME test_one_copy
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/one_copy
         -DGENERATOR=${CMAKE_GENERATOR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_one_copy.cmake)
+
+# modules/build_tools_target_options.cmake, in stub projects that the test writes and configures with this tree's compiler and
+# generator; it compiles nothing.
+add_test(NAME test_target_options
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/target_options
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -DCXX=${CMAKE_CXX_COMPILER}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_target_options.cmake)
+
+# No CMake file of build-tools calls a non-target directive. The exempt files hold the seven names as text: the check itself, its
+# fixtures and the probes of test_cmake_diagnostics.
+add_test(NAME test_non_target_directives
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DMIN_FILES=8
+        "-DEXEMPT=checks/check_non_target_directives.cmake;tests/check_non_target_directives_fixtures.cmake;tests/check_cmake_diagnostics.cmake"
+        -P ${PROJECT_SOURCE_DIR}/checks/check_non_target_directives.cmake)
+
+add_test(NAME test_non_target_directives_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/non_target_directives
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_non_target_directives_fixtures.cmake)
+
+# The strict configure flags make an author warning, a deprecation and, from CMake 4.5, a non-target directive fail a configure.
+add_test(NAME test_cmake_diagnostics
+    COMMAND ${CMAKE_COMMAND}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/cmake_diagnostics
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_cmake_diagnostics.cmake)
+
+# checks/check_strict_flags.cmake, over a tree that the test writes.
+add_test(NAME test_strict_flags
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/strict_flags
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_strict_flags_fixtures.cmake)

@@ -112,6 +112,16 @@ It also has no spelling half in `check_cmake_diagnostics`, because none of crypt
 - Step 6 gives flywheel-dag both changes, which resolves flywheel-dag#87.
 - Step 7 takes its first branch, and runs no `check_strict_flags`.
 
+**D3's premise does not hold for the sanitizer** (found while reading cryptocogs for Step 4). Fact 2 and D3 say that
+cryptocogs' lists are empty in a subproject. The warning list is; the sanitizer's is not: a project that fetches cryptocogs
+and sets `CRYPTOCOGS_SANITIZE` has cryptocogs' targets, and the dependencies that cryptocogs fetches, instrumented. Its
+root calls the target options for the sanitizer outside its top-level branch, and its plan non-target-directives keeps
+that reach on purpose (D3 there). So for cryptocogs the two rules of this plan collide: moving the include under the
+top-level branch drops that instrumentation, which goal 4 rules out, and including the copy below the top level departs
+from D3, after which a parent that takes build-tools itself and sets `CRYPTOCOGS_SANITIZE` would stop at the one-copy
+guard. Step 7 waits for Rob's choice. Steps 4 to 6 do not depend on it: flywheel-dag includes build-tools at the top
+level only.
+
 ## Decisions
 
 ### D1. How a project takes build-tools: (a) a checked copy of a tag
@@ -158,7 +168,8 @@ Fact 2 makes a second copy in a configure a silent swap of functions. So:
   a configure and stops with an error that names both copies, and says that only the top-level project includes
   build-tools, when a module of another copy is included. The same copy included again is allowed.
 
-A project that fetches flywheel-dag or cryptocogs never meets build-tools: neither includes it as a subproject.
+A project that fetches flywheel-dag or cryptocogs never meets build-tools: neither includes it as a subproject. (For
+cryptocogs' sanitizer the premise of this section does not hold: see "Since approval".)
 
 ### D4. What stays in each project
 
@@ -343,7 +354,7 @@ Each line becomes a build-tools issue at Step 0 and a plan of its own when it st
 | Design | Issue | Moves here | Notes |
 |---|---|---|---|
 | Platform guard | build-tools#2 | the module; `check_platform`, `check_tree_name`, `check_presets` | the first include before `project()`; build-tools takes it for its own presets |
-| Sanitizer flags | build-tools#3 | the module and the canary runner; `check_sanitize_flags`, `check_sanitizer_coverage`, `check_sanitize_option` | cryptocogs' include moves under its top-level branch (D3) |
+| Sanitizer flags | build-tools#3 | the module and the canary runner; `check_sanitize_flags`, `check_sanitizer_coverage`, `check_sanitize_option` | cryptocogs applies it below the top level too, so D3 needs the choice of "Since approval" |
 | Warning flags | build-tools#4 | a module (flywheel-dag's are a root block); `check_warning_flags`, `check_warning_option` | as above |
 | clang-tidy gate | build-tools#5 | the module; `check_clang_tidy_module`, `check_clang_tidy_wiring`, `check_clang_tidy_units`, the config and workflow checks | the largest merge |
 | A repo's own files | build-tools#6 | `check_cmake_floor`, `check_claude_md_budget` and its fixtures, `check_ci_paths`, `check_standard_guard`, `check_package_version` | build-tools runs them over itself |
@@ -381,4 +392,23 @@ What could go wrong:
 
 ## Outcome
 
-Nothing yet.
+- **Step 0** (`4eedaaf`). The roadmap's issues are build-tools#2 to build-tools#6; the repository has no milestones.
+- **Step 1** (`0b58082`). Passed on the Mac and in `ubuntu-dev`, and its CI run succeeded. CI configures with
+  `-Werror=author -Werror=deprecated`. A scratch `VERSION` that disagrees with the tree fails `test_version`.
+- **Step 2** (`3c590c9`). Twelve hand-made changes to scratch copies of `vendor.cmake`, `check_copy` and `check_copy_tag`
+  each fail `test_copy`, the two that the step names among them.
+- **Step 3** (`0f3e75e`, `efe71fb`). A guard that allows a second copy of the same version, one that compares unresolved
+  paths and one that never refuses each fail `test_one_copy`. `0f3e75e` was pushed over a failed `test_copy` in
+  `ubuntu-dev`, because the command that ran it lost the exit status in a pipe. The cause was the container's bind
+  mount: a process that enters a directory removed and made again under the same name can fail to read its working
+  directory (a plain `cd` and `pwd` failed 11 times in 300). `efe71fb` gives `check_copy_tag` and the tests a new
+  directory name each run; the full ctest then passed 40 runs in 40 there.
+- **Step 4.** The five tests pass on the Mac, in `ubuntu-dev` (10 runs) and with CMake 4.5.1 on the Mac, where the
+  cases of the 4.5 category run too. Eleven hand-made changes fail their tests, among them `COMPILE` given to an
+  `INTERFACE` library, a fetched dependency not left out, and a directive in the module (4.5.1). One change that dropped a
+  check of how an `EXEMPT` entry is written survived, since an entry written wrongly matches no file and is refused anyway;
+  that check was removed. Differences from the step as written:
+  - `EXEMPT` refuses every entry at which the check reads no CMake file, not only a path that does not exist;
+  - `test_cmake_diagnostics` has no skip for a CMake before 4.4: it fails there, where the strict flags do nothing;
+  - `check_strict_flags` takes `SOURCE_DIR` and `FILES` relative to it;
+  - `test_one_copy` also requires every module to include the guard before anything else.
