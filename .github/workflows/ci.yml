@@ -1,0 +1,49 @@
+name: CI
+
+# Documentation runs no test: no check here reads docs/ or a Markdown file.
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  pull_request:
+    branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The preset names the tree, build/<preset>; the same commands run on a laptop (CMakePresets.json).
+        include:
+          - os: ubuntu-latest
+            preset: debug-linux-x86_64
+          - os: macos-latest
+            preset: debug-macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Tool versions
+      run: |
+        cmake --version | head -1
+        c++ --version | head -1
+        git --version
+
+    # -Werror=author -Werror=deprecated: any CMake author or deprecation warning fails the run, so that the modules and checks are
+    # clean under what a project that takes them may configure with.
+    - name: Configure
+      run: cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated
+
+    - name: Build
+      run: cmake --build --preset ${{ matrix.preset }}
+
+    - name: Test
+      run: ctest --preset ${{ matrix.preset }}
