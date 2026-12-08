@@ -16,3 +16,11 @@ add_test(NAME test_copy
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/copy
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_copy_fixtures.cmake)
+
+# One copy of build-tools in a configure: modules/build_tools_copy.cmake, which every module includes first.
+add_test(NAME test_one_copy
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/one_copy
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_one_copy.cmake)
