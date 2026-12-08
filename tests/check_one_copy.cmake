@@ -30,8 +30,11 @@ if(NOT EXISTS "${guard}")
 endif()
 
 file(REMOVE_RECURSE "${SCRATCH_DIR}")
-file(MAKE_DIRECTORY "${SCRATCH_DIR}")
-file(REAL_PATH "${SCRATCH_DIR}" scratch)
+# A new name each run: on a container's bind mount of a host's files, a process that enters a directory removed and made again under
+# the same name can fail to read its working directory.
+string(RANDOM LENGTH 8 ALPHABET abcdefghijklmnopqrstuvwxyz0123456789 suffix)
+file(MAKE_DIRECTORY "${SCRATCH_DIR}/run-${suffix}")
+file(REAL_PATH "${SCRATCH_DIR}/run-${suffix}" scratch)
 set(failures "")
 set(cases 0)
 
