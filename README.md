@@ -10,7 +10,7 @@ CMake 4.0 or later.
 | File | What it does |
 |---|---|
 | `modules/build_tools_target_options.cmake` | `build_tools_add_target_options()`: compile and link options given to targets rather than directories, which CMake 4.5 asks for |
-| `modules/build_tools_copy.cmake` | stops a configure that includes two copies of build-tools; every module includes it |
+| `modules/build_tools_copy.cmake` | stops a configure in which a second copy's module is not the first copy's; every module includes it |
 | `checks/check_copy.cmake` | a project's copy is what its `MANIFEST` says, offline |
 | `checks/check_copy_tag.cmake` | the copy is the tag that its `MANIFEST` names |
 | `checks/check_non_target_directives.cmake` | no CMake file calls a command that CMake 4.5 reports as a non-target directive |
@@ -36,16 +36,18 @@ The copy is the tag's `VERSION`, `LICENSE`, `modules/` and `checks/`, whatever t
 `MANIFEST` of the tag, its commit and the SHA-256 of each file. Commit it with the project. A directory whose name starts
 with `build` is refused, since projects ignore such directories as build trees.
 
-The module files are named `build_tools_*.cmake`, so a `.gitignore` with a `build*` pattern ignores them, and `git add`
-leaves them out without a word. A project with such a pattern re-includes its copy with `!/cmake/shared/**` on a later
-line.
+A `.gitignore` pattern can leave some of the copy's files out of a commit without a word: `build*` matches the modules,
+which are named `build_tools_*.cmake`. `vendor.cmake` refuses to write a copy that git would take only in part, and
+prints the line that re-includes it.
 
 Two rules go with it:
 
 - **The copy is never edited in place.** A fix is made here and released.
-- **Only the top-level project includes build-tools.** CMake's function names are global, so a second copy in one
-  configure would replace the first's functions without a word; the second copy's module stops the configure and names
-  both.
+- **A project includes build-tools where it is the top-level project,** and below the top level only where it has something
+  to give its own targets there. CMake's function names are global, so a second copy in one configure could replace the
+  first's functions without a word: a second copy's module is taken only where it is byte for byte the first's, and
+  otherwise the configure stops and names both. Version 0.1.0 refuses every second copy, so where such a project is added
+  before the top-level one includes its own copy, the top-level copy has to be 0.1.1 or later.
 
 Include a module from the root `CMakeLists.txt`, and call it:
 

@@ -2,7 +2,7 @@
 
 **Status: Approved (2026-12-08), being built.** Rob asked for build-tools#1 to be done and changed none of the decisions,
 so D1 to D6 stand as the options that the steps below are written to. What has changed since the plan was measured is
-under "Since approval". Steps 0 to 6 are done; Step 7 waits for the choice recorded there.
+under "Since approval". Steps 0 to 6 are done; Step 7 is being built, as Rob chose there.
 
 Closes [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
@@ -17,7 +17,8 @@ Done means:
    v0.1.0: a version commit, an annotated tag and a GitHub Release.
 2. A project takes a release as a copy that a script writes from the tag, and two checks prove that the copy equals the
    tag: one offline, in the project's ctest, and one in the project's CI against the tag itself (D1).
-3. A configure that includes two copies of build-tools stops with an error that names both (D3).
+3. A configure that includes two copies of build-tools stops with an error that names both (D3, which Step 7 amends:
+   a second copy's module that is byte for byte the first's is taken).
 4. The first design, compile and link options given to targets (D6), lives here with its tests, and flywheel-dag and
    cryptocogs take it from v0.1.0: neither holds a module or a check of its own for it any more (except the checks that
    configure its own root, D4), and no compile or link argument of either project changes.
@@ -119,8 +120,22 @@ root calls the target options for the sanitizer outside its top-level branch, an
 that reach on purpose (D3 there). So for cryptocogs the two rules of this plan collide: moving the include under the
 top-level branch drops that instrumentation, which goal 4 rules out, and including the copy below the top level departs
 from D3, after which a parent that takes build-tools itself and sets `CRYPTOCOGS_SANITIZE` would stop at the one-copy
-guard. Step 7 waits for Rob's choice. Steps 4 to 6 do not depend on it: flywheel-dag includes build-tools at the top
-level only.
+guard. Steps 4 to 6 do not depend on it: flywheel-dag includes build-tools at the top level only.
+
+**Rob's choice (2026-12-08), which amends D3 and goal 3.** Offered:
+
+1. cryptocogs includes the copy below the top level only when its sanitizer is set, and the guard also takes a second
+   copy's module where it is byte for byte the first copy's, in a release v0.1.1;
+2. the same include, the guard unchanged: every parent with a copy of its own that sets the sanitizer is stopped;
+3. below the top level, directory properties in place of target options: no second copy, but it avoids the diagnostic
+   that flywheel-dag#84 set out to answer;
+4. the sanitizer at the top level only: a parent loses cryptocogs' instrumentation.
+
+Rob asked for Step 7 with the first. So a configure holds one version of each module, not one copy: the guard compares
+the module that includes it with the first copy's of the same name. For that comparison to be enough, a module includes no
+other file of build-tools, and the guard, which runs in each copy's own version, defines no function and keeps the names
+of its two global properties. A guard of v0.1.0 still refuses every second copy, so a parent that includes its own copy
+after adding such a subproject needs v0.1.1 or later.
 
 **The module names meet cryptocogs' ignore rule** (found at Step 6). Fact 3 looked at directories. cryptocogs'
 `.gitignore` has `build*`, which matches files too, so it ignores `cmake/shared/modules/build_tools_*.cmake`: `git add`
@@ -130,8 +145,6 @@ would commit a copy without its modules, which the local gate, reading the files
 - first has `tools/vendor.cmake` refuse a destination in a git work tree where git would take the copy only in part, with
   accept and reject cases in `test_copy`, so that a later project cannot meet the same without being told. `vendor.cmake`
   is not part of the payload, so this needs no release.
-
-Neither is built yet.
 
 ## Decisions
 
@@ -180,7 +193,7 @@ Fact 2 makes a second copy in a configure a silent swap of functions. So:
   build-tools, when a module of another copy is included. The same copy included again is allowed.
 
 A project that fetches flywheel-dag or cryptocogs never meets build-tools: neither includes it as a subproject. (For
-cryptocogs' sanitizer the premise of this section does not hold: see "Since approval".)
+cryptocogs' sanitizer the premise of this section does not hold, and Rob's choice under "Since approval" amends it.)
 
 ### D4. What stays in each project
 

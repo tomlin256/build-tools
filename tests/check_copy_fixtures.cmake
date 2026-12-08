@@ -10,13 +10,15 @@
 #
 # Accepted: a tag is copied while the repository's working tree holds a change and a file that no commit has, and the copy has the tag's
 # content, file times of the copy and a MANIFEST that lists each file, and both checks pass; a copy of a later tag replaces it and
-# removes what that tag dropped; a branch and a hash are copied as untagged; a .DS_Store in the copy is no difference.
+# removes what that tag dropped; a branch and a hash are copied as untagged; a .DS_Store in the copy is no difference; a project's
+# repository that takes all of the copy, one that takes none of it, and one whose ignore rules match files that it tracks already.
 #
 # Refused, each for its own reason: a TAG that names no commit, a tag that disagrees with its VERSION, a DEST named build-x, a DEST with
 # a file that its MANIFEST does not list, a DEST that is no copy, a MANIFEST that names a file outside the copy, a vendor.cmake that sits
-# in no clone; check_copy given an edited, a missing, an extra, a hidden and a symlinked file, and a malformed, an empty, an absent and
-# an untagged MANIFEST; check_copy_tag given a file edited, added or removed together with its MANIFEST line (each of which check_copy
-# passes), a commit that is not the tag's, a tag that is not there and an untagged copy.
+# in no clone, a project's repository whose ignore rules would take the copy only in part or that git cannot read; check_copy given an
+# edited, a missing, an extra, a hidden and a symlinked file, and a malformed, an empty, an absent and an untagged MANIFEST;
+# check_copy_tag given a file edited, added or removed together with its MANIFEST line (each of which check_copy passes), a commit
+# that is not the tag's, a tag that is not there and an untagged copy.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the scripts and must fail here.
 
@@ -291,6 +293,97 @@ run("${CMAKE_COMMAND}" "-DDEST=${root}/refused/no_tag" -P "${repo}/tools/vendor.
 fails("no TAG" "TAG is not set")
 run("${CMAKE_COMMAND}" -DTAG=v1.0.0 -P "${repo}/tools/vendor.cmake")
 fails("no DEST" "DEST is not set")
+
+# ── what a project's repository would take of a copy ─────────────────────────
+# v1.2.0 has a module whose name a build* ignore rule matches, as the modules of build-tools are named.
+file(WRITE "${repo}/VERSION" "1.2.0\n")
+file(WRITE "${repo}/modules/build_tools_m.cmake" "# a name that build* matches\n")
+git(ignored add --all)
+git(ignored commit --quiet -m three)
+git(ignored tag -a v1.2.0 -m v1.2.0)
+
+# project_git(<project> <output> <arguments>...): git in a project's repository. A failure ends the test.
+function(project_git project out_var)
+    execute_process(
+        COMMAND "${git_program}" -C "${project}" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false ${ARGN}
+        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "test_copy: git ${ARGN} in ${project} failed (${rc}): ${err}")
+    endif()
+    string(STRIP "${out}" out)
+    set(${out_var} "${out}" PARENT_SCOPE)
+endfunction()
+# project(<out> <name> <ignore rules>): a new repository with those rules.
+function(new_project out name rules)
+    set(dir "${root}/projects/${name}")
+    file(WRITE "${dir}/.gitignore" "${rules}")
+    project_git("${dir}" ignored init --quiet --initial-branch=main)
+    set(${out} "${dir}" PARENT_SCOPE)
+endfunction()
+# takes_all(<label> <project> <directory>): git add takes every file of the copy in <directory> of <project>.
+function(takes_all label project directory)
+    math(EXPR n "${cases} + 1")
+    set(cases ${n} PARENT_SCOPE)
+    project_git("${project}" ignored add --all)
+    project_git("${project}" taken ls-files -- "${directory}")
+    string(REPLACE "\n" ";" taken "${taken}")
+    file(GLOB_RECURSE there RELATIVE "${project}" "${project}/${directory}/*")
+    list(SORT taken)
+    list(SORT there)
+    if(NOT taken STREQUAL there)
+        string(APPEND failures "\n  ${label}: git takes '${taken}' of '${there}'")
+        set(failures "${failures}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+new_project(partial partial "build*\n")
+vendor(v1.2.0 "${partial}/cmake/shared")
+fails("a repository that would take the copy only in part" "git would take this copy only in part")
+fails("the refusal names what would be left out" "cmake/shared/modules/build_tools_m.cmake")
+fails("the refusal gives the line to add" "!/cmake/shared/**")
+file(GLOB beside "${partial}/cmake/*")
+expect("a copy refused for the ignore rules writes nothing: ${beside}" NOT beside)
+
+file(APPEND "${partial}/.gitignore" "!/cmake/shared/**\n")
+vendor(v1.2.0 "${partial}/cmake/shared")
+passes("the line that the refusal gives is enough")
+takes_all("with the copy re-included" "${partial}" cmake/shared)
+
+new_project(later later "")
+vendor(v1.1.0 "${later}/cmake/shared")
+passes("a repository without such a rule takes a copy")
+file(READ "${later}/cmake/shared/MANIFEST" before)
+file(WRITE "${later}/.gitignore" "build*\n")
+vendor(v1.2.0 "${later}/cmake/shared")
+fails("a later release whose new file the repository would leave out" "cmake/shared/modules/build_tools_m.cmake")
+holds_text("a copy refused for the ignore rules stays as it was" "${later}/cmake/shared/MANIFEST" "${before}")
+expect("and gains no file" NOT EXISTS "${later}/cmake/shared/modules/build_tools_m.cmake")
+
+new_project(tracked tracked "")
+vendor(v1.2.0 "${tracked}/cmake/shared")
+passes("a copy that is then committed")
+project_git("${tracked}" ignored add --all)
+project_git("${tracked}" ignored commit --quiet -m copy)
+file(WRITE "${tracked}/.gitignore" "build*\n")
+vendor(v1.2.0 "${tracked}/cmake/shared")
+passes("a file that git tracks is taken whatever the rules say")
+
+new_project(top top "VERSION\n")
+vendor(v1.0.0 "${top}/shared")
+fails("a copy at the top of a repository" "!/shared/**")
+
+new_project(manifest manifest "MANIFEST\n")
+vendor(v1.0.0 "${manifest}/shared")
+fails("a rule that matches the MANIFEST alone" "shared/MANIFEST")
+
+new_project(scratch scratch "scratch/\n")
+vendor(v1.2.0 "${scratch}/scratch/shared")
+passes("a copy that the repository takes nothing of")
+
+file(WRITE "${root}/projects/unreadable/.git" "gitdir: ${root}/projects/nowhere\n")
+vendor(v1.2.0 "${root}/projects/unreadable/cmake/shared")
+fails("a repository that git cannot read" "git cannot say what")
+expect("nothing is written there" NOT EXISTS "${root}/projects/unreadable/cmake/shared")
 
 # ── what check_copy.cmake refuses ────────────────────────────────────────────
 # damaged(<out> <name>): a duplicate of the good copy of v1.1.0, to be damaged.
