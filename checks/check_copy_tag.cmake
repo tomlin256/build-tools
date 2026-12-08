@@ -5,9 +5,11 @@
 #
 #   cmake -DCOPY_DIR=<dir> -DSCRATCH_DIR=<dir> [-DREPOSITORY=<url>] -P <dir>/checks/check_copy_tag.cmake
 #
-# It fetches the tag, with no more history, from REPOSITORY (by default https://github.com/tomlin256/build-tools.git) into
-# SCRATCH_DIR/check_copy_tag, which it empties first and removes when it passes. It is what catches a file edited together with its line
-# of the MANIFEST, which check_copy.cmake, beside it, cannot see. It needs git and the network.
+# It fetches the tag, with no more history, from REPOSITORY (by default https://github.com/tomlin256/build-tools.git) into a directory
+# of its own under SCRATCH_DIR, check_copy_tag-<random>, which it removes when it passes. The name is new each time because on a
+# container's bind mount of a host's files, a process that enters a directory removed and made again under the same name can fail to
+# read its working directory. It is what catches a file edited together with its line of the MANIFEST, which check_copy.cmake, beside
+# it, cannot see. It needs git and the network.
 #
 # COPY_DIR is a parameter so that a hand-made change can be made to a scratch copy and must fail here.
 
@@ -37,7 +39,8 @@ endforeach()
 set(ENV{GIT_TERMINAL_PROMPT} 0)
 
 get_filename_component(copy "${COPY_DIR}" ABSOLUTE)
-get_filename_component(work "${SCRATCH_DIR}/check_copy_tag" ABSOLUTE)
+string(RANDOM LENGTH 8 ALPHABET abcdefghijklmnopqrstuvwxyz0123456789 suffix)
+get_filename_component(work "${SCRATCH_DIR}/check_copy_tag-${suffix}" ABSOLUTE)
 if(NOT EXISTS "${copy}/MANIFEST")
     message(FATAL_ERROR "check_copy_tag: ${copy} has no MANIFEST, so it is no copy of build-tools")
 endif()
@@ -62,7 +65,6 @@ function(git_run what out_var)
     set(${out_var} "${out}" PARENT_SCOPE)
 endfunction()
 
-file(REMOVE_RECURSE "${work}")
 file(MAKE_DIRECTORY "${work}/clone" "${work}/payload")
 git_run("make a scratch repository" ignored init --quiet)
 git_run("fetch the tag ${tag} from ${REPOSITORY}" ignored fetch --quiet --depth 1 "${REPOSITORY}" "refs/tags/${tag}")

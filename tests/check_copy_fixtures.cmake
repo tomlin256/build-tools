@@ -39,7 +39,11 @@ foreach(var IN ITEMS GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY G
 endforeach()
 
 file(REMOVE_RECURSE "${SCRATCH_DIR}")
-set(repo "${SCRATCH_DIR}/repository")
+# A new name each run: on a container's bind mount of a host's files, a process that enters a directory removed and made again under
+# the same name can fail to read its working directory.
+string(RANDOM LENGTH 8 ALPHABET abcdefghijklmnopqrstuvwxyz0123456789 suffix)
+set(root "${SCRATCH_DIR}/run-${suffix}")
+set(repo "${root}/repository")
 set(failures "")
 set(cases 0)
 
@@ -79,7 +83,7 @@ function(check_copy dir)
 endfunction()
 
 function(check_tag dir)
-    run("${CMAKE_COMMAND}" "-DCOPY_DIR=${dir}" "-DSCRATCH_DIR=${SCRATCH_DIR}/tag_work" "-DREPOSITORY=file://${repo}"
+    run("${CMAKE_COMMAND}" "-DCOPY_DIR=${dir}" "-DSCRATCH_DIR=${root}/tag_work" "-DREPOSITORY=file://${repo}"
         -P "${dir}/checks/check_copy_tag.cmake")
     set(r_rc "${r_rc}" PARENT_SCOPE)
     set(r_text "${r_text}" PARENT_SCOPE)
@@ -169,7 +173,7 @@ file(WRITE "${repo}/modules/m.cmake" "# not committed\n")
 file(WRITE "${repo}/checks/untracked.cmake" "# in no commit\n")
 
 # ── a tag is copied ──────────────────────────────────────────────────────────
-set(copy "${SCRATCH_DIR}/project/cmake/shared")
+set(copy "${root}/project/cmake/shared")
 vendor(v1.0.0 "${copy}")
 passes("a tag is copied")
 holds_files("the copy of v1.0.0" "${copy}"
@@ -191,14 +195,15 @@ if(EXISTS "${copy}/modules/m.cmake")
     file(TIMESTAMP "${copy}/modules/m.cmake" year "%Y" UTC)
 endif()
 expect("a copied file has the time of the copy, not the commit's (year ${year})" year AND NOT year STREQUAL "2000")
-file(GLOB beside "${SCRATCH_DIR}/project/cmake/shared.vendor-*")
+file(GLOB beside "${root}/project/cmake/shared.vendor-*")
 expect("vendor.cmake leaves nothing beside the copy: ${beside}" NOT beside)
 
 check_copy("${copy}")
 passes("check_copy on the copy of v1.0.0")
 check_tag("${copy}")
 passes("check_copy_tag on the copy of v1.0.0")
-expect("check_copy_tag removes its scratch clone when it passes" NOT EXISTS "${SCRATCH_DIR}/tag_work/check_copy_tag")
+file(GLOB left "${root}/tag_work/check_copy_tag-*")
+expect("check_copy_tag removes its scratch clone when it passes: ${left}" NOT left)
 
 # ── version 1.1.0 replaces it ────────────────────────────────────────────────
 git(ignored checkout --quiet -- .)
@@ -229,7 +234,7 @@ file(REMOVE "${copy}/checks/.DS_Store")
 
 # ── a branch and a hash are tried, not committed ─────────────────────────────
 git(ignored branch trying v1.0.0)
-set(tried "${SCRATCH_DIR}/project_try/cmake/shared")
+set(tried "${root}/project_try/cmake/shared")
 vendor(trying "${tried}")
 passes("a branch is copied")
 string(FIND "${r_text}" "check_copy.cmake refuses this copy" at)
@@ -240,23 +245,23 @@ check_copy("${tried}")
 fails("check_copy on an untagged copy" "MANIFEST: untagged")
 check_tag("${tried}")
 fails("check_copy_tag on an untagged copy" "is untagged")
-vendor(${commit_two} "${SCRATCH_DIR}/project_hash/cmake/shared")
+vendor(${commit_two} "${root}/project_hash/cmake/shared")
 passes("a hash is copied")
-first_line("${SCRATCH_DIR}/project_hash/cmake/shared/MANIFEST" header)
+first_line("${root}/project_hash/cmake/shared/MANIFEST" header)
 expect("a hash is copied as untagged: ${header}" header STREQUAL "build-tools untagged ${commit_two}")
 
 # ── what vendor.cmake refuses ────────────────────────────────────────────────
-vendor(v7.7.7 "${SCRATCH_DIR}/refused/no_commit")
+vendor(v7.7.7 "${root}/refused/no_commit")
 fails("a TAG that names no commit" "names no commit")
-expect("a refused copy writes nothing" NOT EXISTS "${SCRATCH_DIR}/refused/no_commit")
+expect("a refused copy writes nothing" NOT EXISTS "${root}/refused/no_commit")
 
 git(ignored tag -a v9.9.9 -m v9.9.9 "${commit_two}")
-vendor(v9.9.9 "${SCRATCH_DIR}/refused/wrong_version")
+vendor(v9.9.9 "${root}/refused/wrong_version")
 fails("a tag that disagrees with its VERSION" "holds VERSION 1.1.0")
 
-vendor(v1.1.0 "${SCRATCH_DIR}/project/build-x")
+vendor(v1.1.0 "${root}/project/build-x")
 fails("a DEST named build-x" "named build-x out of a commit")
-expect("a DEST named build-x is not made" NOT EXISTS "${SCRATCH_DIR}/project/build-x")
+expect("a DEST named build-x is not made" NOT EXISTS "${root}/project/build-x")
 
 file(READ "${copy}/MANIFEST" before)
 file(WRITE "${copy}/modules/stray.cmake" "# the project's own\n")
@@ -266,23 +271,23 @@ holds_text("a refused DEST keeps its MANIFEST" "${copy}/MANIFEST" "${before}")
 holds_text("a refused DEST keeps its files" "${copy}/modules/m.cmake" "# two\n")
 file(REMOVE "${copy}/modules/stray.cmake")
 
-file(WRITE "${SCRATCH_DIR}/not_a_copy/own.cmake" "# the project's own\n")
-vendor(v1.0.0 "${SCRATCH_DIR}/not_a_copy")
+file(WRITE "${root}/not_a_copy/own.cmake" "# the project's own\n")
+vendor(v1.0.0 "${root}/not_a_copy")
 fails("a DEST that holds files and no MANIFEST" "own.cmake")
-holds_files("a refused DEST gets nothing" "${SCRATCH_DIR}/not_a_copy" "own.cmake")
+holds_files("a refused DEST gets nothing" "${root}/not_a_copy" "own.cmake")
 
 string(REPEAT "0" 64 zeros)
-file(WRITE "${SCRATCH_DIR}/outside.txt" "keep\n")
-file(WRITE "${SCRATCH_DIR}/escaping/MANIFEST" "build-tools v1.0.0 ${commit_one}\n${zeros}  ../outside.txt\n")
-vendor(v1.0.0 "${SCRATCH_DIR}/escaping")
+file(WRITE "${root}/outside.txt" "keep\n")
+file(WRITE "${root}/escaping/MANIFEST" "build-tools v1.0.0 ${commit_one}\n${zeros}  ../outside.txt\n")
+vendor(v1.0.0 "${root}/escaping")
 fails("a MANIFEST that names a file outside the copy" "is not one that vendor.cmake wrote")
-holds_text("the file outside the copy is untouched" "${SCRATCH_DIR}/outside.txt" "keep\n")
+holds_text("the file outside the copy is untouched" "${root}/outside.txt" "keep\n")
 
-file(COPY "${SOURCE_DIR}/tools/vendor.cmake" DESTINATION "${SCRATCH_DIR}/no_clone/tools")
-run("${CMAKE_COMMAND}" -DTAG=v1.0.0 "-DDEST=${SCRATCH_DIR}/refused/no_clone" -P "${SCRATCH_DIR}/no_clone/tools/vendor.cmake")
+file(COPY "${SOURCE_DIR}/tools/vendor.cmake" DESTINATION "${root}/no_clone/tools")
+run("${CMAKE_COMMAND}" -DTAG=v1.0.0 "-DDEST=${root}/refused/no_clone" -P "${root}/no_clone/tools/vendor.cmake")
 fails("a vendor.cmake that sits in no clone" "is not the top of a git clone")
 
-run("${CMAKE_COMMAND}" "-DDEST=${SCRATCH_DIR}/refused/no_tag" -P "${repo}/tools/vendor.cmake")
+run("${CMAKE_COMMAND}" "-DDEST=${root}/refused/no_tag" -P "${repo}/tools/vendor.cmake")
 fails("no TAG" "TAG is not set")
 run("${CMAKE_COMMAND}" -DTAG=v1.0.0 -P "${repo}/tools/vendor.cmake")
 fails("no DEST" "DEST is not set")
@@ -290,7 +295,7 @@ fails("no DEST" "DEST is not set")
 # ── what check_copy.cmake refuses ────────────────────────────────────────────
 # damaged(<out> <name>): a duplicate of the good copy of v1.1.0, to be damaged.
 function(damaged out name)
-    set(dir "${SCRATCH_DIR}/damaged/${name}")
+    set(dir "${root}/damaged/${name}")
     file(COPY "${copy}/" DESTINATION "${dir}")
     set(${out} "${dir}" PARENT_SCOPE)
 endfunction()
@@ -316,9 +321,9 @@ check_copy("${dir}")
 fails("a hidden extra file" ".hidden: not in the MANIFEST")
 
 damaged(dir symlink)
-file(COPY_FILE "${dir}/modules/m.cmake" "${SCRATCH_DIR}/same_content.cmake")
+file(COPY_FILE "${dir}/modules/m.cmake" "${root}/same_content.cmake")
 file(REMOVE "${dir}/modules/m.cmake")
-file(CREATE_LINK "${SCRATCH_DIR}/same_content.cmake" "${dir}/modules/m.cmake" SYMBOLIC)
+file(CREATE_LINK "${root}/same_content.cmake" "${dir}/modules/m.cmake" SYMBOLIC)
 check_copy("${dir}")
 fails("a symbolic link in place of a file, with the same content" "modules/m.cmake: is a symbolic link")
 
