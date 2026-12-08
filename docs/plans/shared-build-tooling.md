@@ -1,8 +1,8 @@
 # Shared build tooling: one copy of each build gate, which a project takes at a tagged release
 
-**Status: Approved (2026-12-08), being built.** Rob asked for build-tools#1 to be done and changed none of the decisions,
-so D1 to D6 stand as the options that the steps below are written to. What has changed since the plan was measured is
-under "Since approval". Steps 0 to 6 are done; Step 7 is being built, as Rob chose there.
+**Status: Done (2026-12-08).** Rob asked for build-tools#1 to be done and changed none of the decisions at approval, so
+D1 to D6 stood as the options that the steps below are written to. What changed after the plan was measured, the
+amendment of D3 among it, is under "Since approval", and what each step did is under "Outcome".
 
 Closes [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
@@ -448,8 +448,17 @@ What could go wrong:
 - **Step 6** (flywheel-dag `4b19bae`, flywheel-dag#89, plan take_build_tools_plan there). Every compile and link argument
   of the three Mac trees is as before. The full build and ctest pass on the Mac and, in `ubuntu-dev`, in every
   configuration its workflows build; no check needed an exemption beyond the scan's. flywheel-dag#87 is closed: its two
-  changes arrived with the copy. On the push, clang-tidy and the CI workflow's Linux job passed; the macOS job was still
-  building when this was written. Its nightly `tsan` job was already failing before this step, on a test that the step
-  does not touch (flywheel-dag#90): the runner's x86_64 GCC 15.2.0 is a compiler that `ubuntu-dev` does not have.
-- **Step 8**, in part: build-tools' `CLAUDE.md` has the layout, the commands and the rules (`1ad3745`), and flywheel-dag's
-  says that its copy is never edited, with its README saying how to move the tag.
+  changes arrived with the copy. On the push, clang-tidy and both jobs of the CI workflow passed. Its nightly `tsan` job
+  was already failing before this step, on a test that the step does not touch (flywheel-dag#90): the runner's x86_64
+  GCC 15.2.0 is a compiler that `ubuntu-dev` does not have.
+- **Step 7** (`de4a49e`, `73afc71`, tag `v0.1.1`; cryptocogs `f326e29`, cryptocogs#109, plan take-build-tools there).
+  The step took v0.1.1, not the v0.1.0 of its title. The guard takes a second copy's module that is the first's, and
+  `vendor.cmake` refuses a copy that a repository would take only in part; eight hand-made changes to the guard and six
+  to `vendor.cmake` each fail their tests. v0.1.1 is a patch by D5: no argument, parameter or matched message changes,
+  and the payload differs from v0.1.0 in the guard and `VERSION`. It passed on the Mac (CMake 4.4.5 and 4.5.1) and in
+  `ubuntu-dev` (10 runs), and the CI run of `73afc71` on both runners. In cryptocogs every compile and link argument is as
+  before, a sanitized parent's too, and the full build and ctest pass on the Mac and, in `ubuntu-dev`, in every
+  configuration its workflows build. flywheel-dag stays at v0.1.0, which it includes at the top level only.
+- **Step 8**: build-tools' `CLAUDE.md` has the layout, the commands and the rules (`1ad3745`). Each project's `CLAUDE.md`
+  says that its copy is never edited; flywheel-dag's README and cryptocogs' `docs/dev-recipes.md` say how to move the
+  tag. build-tools#1 is closed with a comment that names the releases and the two projects' commits.
