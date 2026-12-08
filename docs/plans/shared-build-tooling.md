@@ -1,7 +1,8 @@
 # Shared build tooling: one copy of each build gate, which a project takes at a tagged release
 
-**Status: Proposed (2026-12-05).** Nothing is built. Decisions D1 to D6 wait for Rob; each names the option that the steps
-below are written to, and a different answer rewrites the steps it names before any work starts.
+**Status: Approved (2026-12-08), being built.** Rob asked for build-tools#1 to be done and changed none of the decisions,
+so D1 to D6 stand as the options that the steps below are written to. What has changed since the plan was measured is
+under "Since approval".
 
 Closes [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
@@ -92,6 +93,24 @@ options for targets, today, means nothing.
    flywheel-dag's `build*/`, and `git check-ignore` ignores `cmake/build-tools/x.cmake` and
    `third_party/build-tools/x.cmake` in both. flywheel-dag's `check_non_target_directives` also skips a top-level
    directory named `build*` as a build tree. A copy kept in a directory named for this repository would not be committed.
+
+## Since approval — measured 2026-12-08
+
+cryptocogs#107 landed (cryptocogs v5.0.1, `4265ab5`) before this plan was approved, with its own copy of the module and
+its tests. flywheel-dag has moved only in its documents (`db32828`). The copy differs from flywheel-dag's in what it does
+in two ways, and flywheel-dag#87 asks flywheel-dag to take both:
+
+- `IN` does not descend into a directory that FetchContent added, so that a dependency that a named directory fetches
+  gets none of that directory's options;
+- the non-target-directive scan skips `.claude/`, `.cache/` and `node_modules/`, which hold copies of a checkout and other
+  projects' files.
+
+It also has no spelling half in `check_cmake_diagnostics`, because none of cryptocogs' files states CI's flags. So:
+
+- Step 4 moves the behaviour with both changes and their cases. It is flywheel-dag's behaviour wherever nothing is fetched
+  below a directory named in `IN`. D6 (a) stands: the copies are days old and merge in these two places only.
+- Step 6 gives flywheel-dag both changes, which resolves flywheel-dag#87.
+- Step 7 takes its first branch, and runs no `check_strict_flags`.
 
 ## Decisions
 
@@ -321,13 +340,13 @@ An issue in cryptocogs first, linking this plan, or cryptocogs#107 itself if it 
 
 Each line becomes a build-tools issue at Step 0 and a plan of its own when it starts, in this order unless D6 changes it.
 
-| Design | Moves here | Notes |
-|---|---|---|
-| Platform guard | the module; `check_platform`, `check_tree_name`, `check_presets` | the first include before `project()`; build-tools takes it for its own presets |
-| Sanitizer flags | the module and the canary runner; `check_sanitize_flags`, `check_sanitizer_coverage`, `check_sanitize_option` | cryptocogs' include moves under its top-level branch (D3) |
-| Warning flags | a module (flywheel-dag's are a root block); `check_warning_flags`, `check_warning_option` | as above |
-| clang-tidy gate | the module; `check_clang_tidy_module`, `check_clang_tidy_wiring`, `check_clang_tidy_units`, the config and workflow checks | the largest merge |
-| A repo's own files | `check_cmake_floor`, `check_claude_md_budget` and its fixtures, `check_ci_paths`, `check_standard_guard`, `check_package_version` | build-tools runs them over itself |
+| Design | Issue | Moves here | Notes |
+|---|---|---|---|
+| Platform guard | build-tools#2 | the module; `check_platform`, `check_tree_name`, `check_presets` | the first include before `project()`; build-tools takes it for its own presets |
+| Sanitizer flags | build-tools#3 | the module and the canary runner; `check_sanitize_flags`, `check_sanitizer_coverage`, `check_sanitize_option` | cryptocogs' include moves under its top-level branch (D3) |
+| Warning flags | build-tools#4 | a module (flywheel-dag's are a root block); `check_warning_flags`, `check_warning_option` | as above |
+| clang-tidy gate | build-tools#5 | the module; `check_clang_tidy_module`, `check_clang_tidy_wiring`, `check_clang_tidy_units`, the config and workflow checks | the largest merge |
+| A repo's own files | build-tools#6 | `check_cmake_floor`, `check_claude_md_budget` and its fixtures, `check_ci_paths`, `check_standard_guard`, `check_package_version` | build-tools runs them over itself |
 
 ## Self-review
 
