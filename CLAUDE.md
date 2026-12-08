@@ -1,20 +1,39 @@
 # CLAUDE.md — build-tools
 
-CMake modules and `cmake -P` check scripts that C++ projects share: the build-tree platform guard, compiler warning flags,
-sanitizer flags, the clang-tidy gate, compile and link options given to targets rather than directories, and checks of a
-project's own files. A project takes them at a tagged release, so that a fix is made here once and reaches the project
-when it moves its pin. MIT License.
+CMake modules and `cmake -P` check scripts that C++ projects share, taken at a tagged release as a copy in the project's
+own tree, so that a fix is made here once and reaches the project when it moves its pin. MIT License. README.md says what
+is here, how a project takes it and moves its pin, each check's parameters, and the version rule.
 
 This repository is public and stands alone. Its code, comments, tests, docs, issues and commit messages describe
 build-tools, and may name the public projects that take it (flywheel-dag, cryptocogs); they never name or describe any
 other project that uses it, nor say how many projects use it.
 
-## Status
+## Layout and commands
 
-Nothing is built yet. [Plan shared-build-tooling](docs/plans/shared-build-tooling.md)
-([build-tools#1](https://github.com/tomlin256/build-tools/issues/1)) settles how a project takes build-tools, the names,
-what stays in each project, and build-tools' own tests, CI and releases. This file gains the layout, the commands and the
-rules as its steps land.
+- `VERSION`, `LICENSE`, `modules/` and `checks/` are the payload: `tools/vendor.cmake` copies them into a project, and
+  nothing else reaches one. `tests/` holds a `cmake -P` script for each module, check and tool.
+- `VERSION` is the one version: the root's `project()` reads it, and a release's tag is `v` followed by it.
+
+```bash
+cmake --preset debug-macos-arm64 -Werror=author -Werror=deprecated    # debug-linux-arm64 in ubuntu-dev
+cmake --build --preset debug-macos-arm64
+ctest --preset debug-macos-arm64
+```
+
+## Rules
+
+- Names: functions `build_tools_<verb>()`, helpers `_build_tools_<name>()`, global properties and variables
+  `BUILD_TOOLS_<NAME>`, modules `build_tools_<design>.cmake`, checks `check_<name>.cmake`. A function takes values and
+  returns results in variables that the caller names; where a message must name a project's option, the caller passes its
+  name. A project keeps its own option, cache variable and test names.
+- Function names are global in CMake, so a configure holds one copy of build-tools: every module includes
+  `build_tools_copy.cmake` before anything else (`test_one_copy`), and only a top-level project includes build-tools.
+- The payload lands in projects whose own checks read every file. It points at no issue and into no `docs/plans/`, it
+  holds no text that reads as a `FetchContent_Declare` call, and its scripts require exactly CMake 4.0.
+- A test works under a directory with a new name each run: on the container's bind mount, a process that enters a
+  directory removed and made again under the same name can fail to read its working directory.
+- A release is gated on the Mac and in `ubuntu-dev`: the version commit, an annotated tag and a GitHub Release. A push
+  that changes only Markdown or `docs/` starts no CI run, so run it on the tag (`gh workflow run ci.yml --ref vX.Y.Z`).
 
 ## Conventions
 
@@ -26,5 +45,6 @@ rules as its steps land.
 - A `.cmake` file begins with a comment that names it and says what it does. A check script's header also says what it
   holds and how it is run, and it takes its subject as a parameter, so that a hand-made change to a scratch copy must
   fail it. A new check ships with accept and reject cases.
-- Build trees are `build/<kind>-<os>-<arch>`. A directory whose name starts with `build` anywhere else is ignored by the
-  projects that take build-tools (their `.gitignore` has `build*`), so nothing that a project copies is named that way.
+- Build trees are `build/<kind>-<os>-<arch>`. The projects that take build-tools ignore other names that start with
+  `build` too: no directory that they copy is named that way, and where a project's pattern also matches files
+  (`build*`), which the modules' names do, its `.gitignore` re-includes the copy (`!/cmake/shared/**`).

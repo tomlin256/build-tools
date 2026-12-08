@@ -36,6 +36,10 @@ The copy is the tag's `VERSION`, `LICENSE`, `modules/` and `checks/`, whatever t
 `MANIFEST` of the tag, its commit and the SHA-256 of each file. Commit it with the project. A directory whose name starts
 with `build` is refused, since projects ignore such directories as build trees.
 
+The module files are named `build_tools_*.cmake`, so a `.gitignore` with a `build*` pattern ignores them, and `git add`
+leaves them out without a word. A project with such a pattern re-includes its copy with `!/cmake/shared/**` on a later
+line.
+
 Two rules go with it:
 
 - **The copy is never edited in place.** A fix is made here and released.
