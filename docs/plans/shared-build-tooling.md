@@ -403,7 +403,7 @@ What could go wrong:
   mount: a process that enters a directory removed and made again under the same name can fail to read its working
   directory (a plain `cd` and `pwd` failed 11 times in 300). `efe71fb` gives `check_copy_tag` and the tests a new
   directory name each run; the full ctest then passed 40 runs in 40 there.
-- **Step 4.** The five tests pass on the Mac, in `ubuntu-dev` (10 runs) and with CMake 4.5.1 on the Mac, where the
+- **Step 4** (`b5a24fe`). The five tests pass on the Mac, in `ubuntu-dev` (10 runs) and with CMake 4.5.1 on the Mac, where the
   cases of the 4.5 category run too. Eleven hand-made changes fail their tests, among them `COMPILE` given to an
   `INTERFACE` library, a fetched dependency not left out, and a directive in the module (4.5.1). One change that dropped a
   check of how an `EXEMPT` entry is written survived, since an entry written wrongly matches no file and is refused anyway;
@@ -412,3 +412,8 @@ What could go wrong:
   - `test_cmake_diagnostics` has no skip for a CMake before 4.4: it fails there, where the strict flags do nothing;
   - `check_strict_flags` takes `SOURCE_DIR` and `FILES` relative to it;
   - `test_one_copy` also requires every module to include the guard before anything else.
+- **Before v0.1.0**, an untagged copy of `b5a24fe` was tried in scratch clones. In flywheel-dag's, with Step 6's edits,
+  the full build passed, and ctest but for `test_build_tools_copy`, which refuses an untagged copy; with CMake 4.5.1 its
+  `test_strict_configure` passed too. In cryptocogs' clone, with the copy added and nothing else changed, its script tests
+  passed but for two that need a built tree and its own directive scanner, which reads the copy and which Step 7
+  replaces.

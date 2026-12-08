@@ -1,19 +1,136 @@
 # build-tools
 
-CMake modules and check scripts for C++ projects that hold their builds to strict, self-testing gates:
+CMake modules and check scripts for C++ projects that hold their builds to strict, self-testing gates. A project takes a
+tagged release as a copy in its own tree, so that a fix is made here once and reaches the project when it moves its pin.
 
-- a guard that keeps one build tree per OS and architecture;
-- compiler warning flags, with warnings as errors by default;
-- sanitizer flags, with canaries that prove the sanitizer is live;
-- a clang-tidy gate, registered as ctest tests;
-- compile and link options given to targets rather than directories, which CMake 4.5 asks for;
-- checks of a project's own files: the CMake floor, the CI paths, the size of `CLAUDE.md`.
+CMake 4.0 or later.
 
-Each module and check carries its own tests. A project takes a tagged release, so that a fix is made here once and
-reaches the project when it moves its pin.
+## What is here
 
-**Status:** planning; nothing is released yet. The design is
-[plan shared-build-tooling](docs/plans/shared-build-tooling.md), tracked in
+| File | What it does |
+|---|---|
+| `modules/build_tools_target_options.cmake` | `build_tools_add_target_options()`: compile and link options given to targets rather than directories, which CMake 4.5 asks for |
+| `modules/build_tools_copy.cmake` | stops a configure that includes two copies of build-tools; every module includes it |
+| `checks/check_copy.cmake` | a project's copy is what its `MANIFEST` says, offline |
+| `checks/check_copy_tag.cmake` | the copy is the tag that its `MANIFEST` names |
+| `checks/check_non_target_directives.cmake` | no CMake file calls a command that CMake 4.5 reports as a non-target directive |
+| `checks/check_strict_flags.cmake` | the files that state CI's strict configure flags state them as `-Werror=author -Werror=deprecated` |
+| `tools/vendor.cmake` | writes a release's copy into a project |
+
+Still to move here: a guard that keeps one build tree per OS and architecture
+([build-tools#2](https://github.com/tomlin256/build-tools/issues/2)), sanitizer flags
+([build-tools#3](https://github.com/tomlin256/build-tools/issues/3)), compiler warning flags
+([build-tools#4](https://github.com/tomlin256/build-tools/issues/4)), a clang-tidy gate
+([build-tools#5](https://github.com/tomlin256/build-tools/issues/5)) and checks of a project's own files
+([build-tools#6](https://github.com/tomlin256/build-tools/issues/6)).
+
+## Taking it
+
+From a checkout of build-tools, write a release into the project:
+
+```bash
+cmake -DTAG=v0.1.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
+```
+
+The copy is the tag's `VERSION`, `LICENSE`, `modules/` and `checks/`, whatever the checkout's working tree holds, with a
+`MANIFEST` of the tag, its commit and the SHA-256 of each file. Commit it with the project. A directory whose name starts
+with `build` is refused, since projects ignore such directories as build trees.
+
+Two rules go with it:
+
+- **The copy is never edited in place.** A fix is made here and released.
+- **Only the top-level project includes build-tools.** CMake's function names are global, so a second copy in one
+  configure would replace the first's functions without a word; the second copy's module stops the configure and names
+  both.
+
+Include a module from the root `CMakeLists.txt`, and call it:
+
+```cmake
+if(PROJECT_IS_TOP_LEVEL)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shared/modules/build_tools_target_options.cmake)
+    build_tools_add_target_options(IN src tests COMPILE -Wall -Wextra)
+endif()
+```
+
+Run the copy's checks from the project's tests, with the project's own lists as parameters:
+
+```cmake
+add_test(NAME test_build_tools_copy
+    COMMAND ${CMAKE_COMMAND} -DCOPY_DIR=${PROJECT_SOURCE_DIR}/cmake/shared
+        -P ${PROJECT_SOURCE_DIR}/cmake/shared/checks/check_copy.cmake)
+
+add_test(NAME test_non_target_directives
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DMIN_FILES=3 "-DEXEMPT=cmake/shared"
+        -P ${PROJECT_SOURCE_DIR}/cmake/shared/checks/check_non_target_directives.cmake)
+
+add_test(NAME test_strict_flags
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} "-DFILES=.github/workflows/ci.yml;README.md"
+        -P ${PROJECT_SOURCE_DIR}/cmake/shared/checks/check_strict_flags.cmake)
+```
+
+and, in CI, hold the copy to the tag itself:
+
+```bash
+cmake -DCOPY_DIR=cmake/shared -DSCRATCH_DIR="$RUNNER_TEMP" -P cmake/shared/checks/check_copy_tag.cmake
+```
+
+A project's own scanners read the copy too. Exempt `cmake/shared` where one of them objects to it: build-tools holds
+those files to its own rules.
+
+## Moving the pin
+
+```bash
+cmake -DTAG=vX.Y.Z -DDEST=<project>/cmake/shared -P <build-tools>/tools/vendor.cmake
+```
+
+then the project's full build and tests, and one commit, `build: take build-tools vX.Y.Z`, with the release's notes in
+its body. `vendor.cmake` removes the files of the old copy and refuses a directory that holds a file its `MANIFEST` does
+not list.
+
+To try an unreleased change in a project, give `TAG` a branch or a commit hash. The copy is then `untagged`, which
+`check_copy.cmake` refuses: it can be tried, and not committed green.
+
+## The module
+
+```
+build_tools_add_target_options([IN <directory>...] [COMPILE <option>...] [LINK <option>...])
+```
+
+Gives the options, as `PRIVATE` ones, to the targets of the current directory and below, or with `IN` to those of the
+named directories and of what they add, less the dependencies that `FetchContent` added there. `COMPILE` goes to
+executables and to static, shared, module and object libraries; `LINK` to executables, shared libraries and modules.
+Only targets that exist when it is called get them, so call it after the last one is made. The module's header has the
+rest.
+
+## The checks
+
+Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what it holds.
+
+| Check | Parameters |
+|---|---|
+| `check_copy.cmake` | `COPY_DIR`: the copy |
+| `check_copy_tag.cmake` | `COPY_DIR`; `SCRATCH_DIR`: where it fetches the tag; `REPOSITORY`: optional, this repository by default. Needs git and the network |
+| `check_non_target_directives.cmake` | `SOURCE_DIR`; `MIN_FILES`: the fewest CMake files it must find; `EXEMPT`: optional, a list of files and directories relative to `SOURCE_DIR` that it does not read |
+| `check_strict_flags.cmake` | `SOURCE_DIR`; `FILES`: the list of files, relative to `SOURCE_DIR`, that state the flags |
+
+A list is one quoted argument, `"-DFILES=a;b"`.
+
+## Versions
+
+While designs are moving in, versions are `0.Y.Z`: a `Y` release may change a function's arguments, a check's parameters
+or a message that a project's test matches, and its notes say what a project changes at the pin move. A `Z` release
+changes none of them.
+
+## Working on build-tools
+
+```bash
+cmake --preset debug-macos-arm64        # -linux-arm64 or -linux-x86_64 on Linux
+cmake --build --preset debug-macos-arm64
+ctest --preset debug-macos-arm64
+```
+
+Nothing is compiled: the tests are `cmake -P` scripts that configure stub projects. They need CMake 4.4 or later, and git.
+The design is [plan shared-build-tooling](docs/plans/shared-build-tooling.md),
 [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
 ## License
