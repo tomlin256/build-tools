@@ -8,3 +8,11 @@ add_test(NAME test_version
         -DPROJECT_VERSION=${PROJECT_VERSION}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/version
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_version.cmake)
+
+# A copy of a tag: tools/vendor.cmake writes it, and checks/check_copy.cmake and checks/check_copy_tag.cmake hold it to the tag. The
+# test makes a git repository of its own and needs no network.
+add_test(NAME test_copy
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/copy
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_copy_fixtures.cmake)
