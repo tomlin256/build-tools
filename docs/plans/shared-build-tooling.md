@@ -2,7 +2,7 @@
 
 **Status: Approved (2026-12-08), being built.** Rob asked for build-tools#1 to be done and changed none of the decisions,
 so D1 to D6 stand as the options that the steps below are written to. What has changed since the plan was measured is
-under "Since approval".
+under "Since approval". Steps 0 to 6 are done; Step 7 waits for the choice recorded there.
 
 Closes [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
@@ -121,6 +121,17 @@ top-level branch drops that instrumentation, which goal 4 rules out, and includi
 from D3, after which a parent that takes build-tools itself and sets `CRYPTOCOGS_SANITIZE` would stop at the one-copy
 guard. Step 7 waits for Rob's choice. Steps 4 to 6 do not depend on it: flywheel-dag includes build-tools at the top
 level only.
+
+**The module names meet cryptocogs' ignore rule** (found at Step 6). Fact 3 looked at directories. cryptocogs'
+`.gitignore` has `build*`, which matches files too, so it ignores `cmake/shared/modules/build_tools_*.cmake`: `git add`
+would commit a copy without its modules, which the local gate, reading the files on disk, would pass. So Step 7 also:
+
+- adds `!/cmake/shared/**` to cryptocogs' `.gitignore` (tried in a scratch repository);
+- first has `tools/vendor.cmake` refuse a destination in a git work tree where git would take the copy only in part, with
+  accept and reject cases in `test_copy`, so that a later project cannot meet the same without being told. `vendor.cmake`
+  is not part of the payload, so this needs no release.
+
+Neither is built yet.
 
 ## Decisions
 
@@ -417,3 +428,15 @@ What could go wrong:
   `test_strict_configure` passed too. In cryptocogs' clone, with the copy added and nothing else changed, its script tests
   passed but for two that need a built tree and its own directive scanner, which reads the copy and which Step 7
   replaces.
+- **Step 5** (`fe0e82f`, tag `v0.1.0`). The GitHub Release is published as Latest. The version is `0.1.0` by D5. The
+  release commit changed documents only, so its push started no run; the run dispatched on the tag succeeded on both
+  runners (8 of 8 tests on CMake 4.5.1, its one annotation a notice of macOS queue times). A copy written from the pushed
+  tag passes `check_copy`, and `check_copy_tag` against GitHub.
+- **Step 6** (flywheel-dag `4b19bae`, flywheel-dag#89, plan take_build_tools_plan there). Every compile and link argument
+  of the three Mac trees is as before. The full build and ctest pass on the Mac and, in `ubuntu-dev`, in every
+  configuration its workflows build; no check needed an exemption beyond the scan's. flywheel-dag#87 is closed: its two
+  changes arrived with the copy. On the push, clang-tidy and the CI workflow's Linux job passed; the macOS job was still
+  building when this was written. Its nightly `tsan` job was already failing before this step, on a test that the step
+  does not touch (flywheel-dag#90): the runner's x86_64 GCC 15.2.0 is a compiler that `ubuntu-dev` does not have.
+- **Step 8**, in part: build-tools' `CLAUDE.md` has the layout, the commands and the rules (`1ad3745`), and flywheel-dag's
+  says that its copy is never edited, with its README saying how to move the tag.
