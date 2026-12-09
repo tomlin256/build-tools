@@ -383,6 +383,13 @@ Each line becomes a build-tools issue at Step 0 and a plan of its own when it st
 | clang-tidy gate | build-tools#5 | the module; `check_clang_tidy_module`, `check_clang_tidy_wiring`, `check_clang_tidy_units`, the config and workflow checks | the largest merge |
 | A repo's own files | build-tools#6 | `check_cmake_floor`, `check_claude_md_budget` and its fixtures, `check_ci_paths`, `check_standard_guard`, `check_package_version` | build-tools runs them over itself |
 
+Approved on 2026-12-09, the designs move in the order that [plan repo-file-checks](repo-file-checks.md) gives in its D1,
+each by a plan of its own, after the test of [plan payload-rules](payload-rules.md)
+([build-tools#7](https://github.com/tomlin256/build-tools/issues/7)): a repo's own files (plan repo-file-checks), the
+sanitizer flags ([plan sanitizer-flags](sanitizer-flags.md)), the platform guard
+([plan platform-guard](platform-guard.md)), the warning flags ([plan warning-flags](warning-flags.md)) and the clang-tidy
+gate ([plan clang-tidy-gate](clang-tidy-gate.md)), released as v0.2.0 to v0.5.0 and v1.0.0.
+
 ## Self-review
 
 Risks:

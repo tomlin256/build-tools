@@ -1,6 +1,6 @@
 # Platform guard: one copy, in build-tools, that build-tools takes too
 
-**Status: Proposed (2026-12-09).**
+**Status: Approved (2026-12-09).**
 
 Closes [build-tools#2](https://github.com/tomlin256/build-tools/issues/2).
 
