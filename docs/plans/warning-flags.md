@@ -1,0 +1,177 @@
+# Warning flags: one copy, in build-tools
+
+**Status: Proposed (2026-12-09).**
+
+Closes [build-tools#4](https://github.com/tomlin256/build-tools/issues/4).
+
+Roadmap design 3 of [plan shared-build-tooling](shared-build-tooling.md)
+([build-tools#1](https://github.com/tomlin256/build-tools/issues/1)): the warning flags, the scan that holds them in a
+tree, and the rule that no workflow turns them off move here, and flywheel-dag and cryptocogs take them from v0.5.0. It
+starts when [plan platform-guard](platform-guard.md) is done ([plan repo-file-checks](repo-file-checks.md), D1).
+
+## Goal
+
+Done means:
+
+1. `modules/build_tools_warnings.cmake`, `checks/check_warning_flags.cmake` and `checks/check_workflow_options.cmake` are
+   here, with tests of accept and reject cases, and pass on the Mac, in `ubuntu-dev` and in CI. A hand-made change to a
+   scratch copy of each that drops a rule fails its test.
+2. v0.5.0 is released.
+3. flywheel-dag and cryptocogs take v0.5.0: neither makes its warning flags itself or scans a tree for them with a script
+   of its own, and the `compile_commands.json` of every tree on the Mac has the same arguments as before.
+
+## Context — measured 2026-12-09
+
+Read-only, at flywheel-dag `60b6d71` and cryptocogs `471c189`, CMake 4.4.5.
+
+- **The flags are the same in both,** in the same order: `-Wall -Wextra -Wpedantic -Werror=deprecated-declarations`, then
+  `-Werror` when the project's option is on (`FLYWHEEL_DAG_WARNINGS_AS_ERRORS`, `CRYPTOCOGS_WARNINGS_AS_ERRORS`, on by
+  default; no preset or workflow sets either). flywheel-dag makes them in a block of its root, for compiler ids that
+  match `GNU|Clang` anywhere, and prints a line when the option is off; cryptocogs in a function of
+  `cmake/cryptocogs_warnings.cmake`, for exactly `GNU`, `Clang` and `AppleClang`, called at every level and empty below
+  the top. Both give them with `build_tools_add_target_options(IN ...)` after the sanitizer's options: flywheel-dag to
+  `tests examples benchmarks`, cryptocogs to `src tests tests/benchmarks`. In both projects' Mac trees every own unit
+  carries all five.
+- **`check_warning_flags` is two checks under one name.** flywheel-dag's scans the running tree's
+  `compile_commands.json`: its own units, those under the checkout and not under the tree, must carry the flags, and the
+  dependencies' units must carry neither `-Wpedantic` nor `-Werror`; it counts a dependency in another tree's `_deps`
+  below the checkout as its own, and fails such a tree. cryptocogs' is a table of 186 cases over its function and reads
+  no tree (normalised code lines: 71 and 55, 9 shared).
+- **`check_warning_option`** configures the project's own root, offline, with the option's default and its other value
+  and as a parent's subproject, and scans each tree's database (308 and 303 lines, 133 shared). The scans differ: which
+  units are the project's (named directories against the checkout less `_deps`), the dependency markers
+  (`-Werror` is one in flywheel-dag's and not in cryptocogs', whose benchmark dependency carries it), and the parent rule
+  (cryptocogs': no unit carries any of the five). Only flywheel-dag's checks the status line, a parent with the option on
+  and that no workflow names the option.
+- **A rule nothing holds:** cryptocogs' `CLAUDE.md` says that `test_warning_option` fails if a workflow passes the option;
+  no check of cryptocogs reads its workflows.
+- **Below the top level** cryptocogs' warning list is empty, so including its module only at the top level changes
+  nothing a parent sees; no test of cryptocogs would notice if it stayed below.
+
+## Decisions
+
+### D1. The flags are build-tools'
+
+The list is the same in both projects and is the design; the mechanism without it is ten lines.
+`build_tools_get_warning_flags(<out> <compiler-id> <as-errors>)`, in `modules/build_tools_warnings.cmake`, gives the four
+flags to exactly `GNU`, `Clang` and `AppleClang`, then `-Werror` when `<as-errors>` is true, and nothing to any other id.
+It has no top-level argument: by D3 of plan shared-build-tooling a project includes and calls it at the top level only.
+flywheel-dag keeps its line for an option that is off.
+
+### D2. `checks/check_warning_flags.cmake`: one tree's database
+
+- **Project tree:** `-DBINARY_DIR=<tree> -DSOURCE_DIR=<checkout> -DCOMPILER_ID=<id> -DWARNINGS_AS_ERRORS=<bool>
+  -DDIRECTORIES=<dir>;... -DMIN_UNITS=<n>`. A unit is the project's when its real path is below `SOURCE_DIR`, not below
+  `BINARY_DIR` and not below any `_deps` directory. Each of the project's units carries every flag, and `-Werror` exactly
+  when the option is on; each directory of `DIRECTORIES` holds one of them; at least one unit is a dependency's, and none
+  carries `-Wpedantic` or `-Werror=deprecated-declarations`.
+- **Parent tree:** `-DBINARY_DIR=<tree> -DCOMPILER_ID=<id> -DPARENT_UNIT=<file> -DMIN_UNITS=<n>`: no unit carries any of
+  the five flags, and `PARENT_UNIT` is a unit.
+- It takes the flags from the module of its own copy, and refuses a `COMPILER_ID` that gets none, so that a project
+  registers it only where it holds something. It reads a unit's arguments as a shell would split them.
+
+`-Werror` is no dependency marker: a dependency can set it itself, as cryptocogs' benchmark dependency does.
+
+### D3. `checks/check_workflow_options.cmake`
+
+`-DSOURCE_DIR=<dir> -DOPTIONS=<name>;...`: no line of `.github/workflows/*.yml` or `*.yaml`, comments aside, names an
+option of `OPTIONS`, and there is a workflow to read. flywheel-dag's rule, moved out of its `check_warning_option`;
+cryptocogs gains it, which makes its `CLAUDE.md` true.
+
+### D4. What stays in each project
+
+The option and its default, flywheel-dag's status line, the `build_tools_add_target_options` calls and their
+directories, the `add_test` lines, flywheel-dag's consumer project, and `check_warning_option`, which configures the
+project's root and runs the copy's scan over each tree it makes; its cache, status line and parent cases stay the
+project's.
+
+### D5. cryptocogs includes the module at the top level only
+
+Its include moves into the root's top-level branch, the list empty below it. A new case of its `test_sanitize_option`
+holds the move: a parent whose copy of build-tools has another `build_tools_warnings.cmake` configures, with a mode set,
+which it would not if the module were included below the top level.
+
+## Steps
+
+Each step ends in a checkpoint commit, `(plan warning-flags, step N)`, after a configure, a build and a full ctest on the
+Mac, and is pushed; the run in `ubuntu-dev` follows the push, and CI is read when it finishes.
+
+### Step 1 — the module
+
+- `modules/build_tools_warnings.cmake` (D1).
+- `tests/check_warnings.cmake` (`test_warnings`): cryptocogs' table without its top-level cases: the option's values as
+  CMake reads them, 21 other compiler ids and near misses of the three, and the list compared as a string, so that order
+  counts.
+- **Done:** passes on the Mac and in `ubuntu-dev`; a scratch copy that matches `GNU|Clang` anywhere, or that puts
+  `-Werror` first, fails it.
+
+### Step 2 — the scan
+
+- `checks/check_warning_flags.cmake` (D2) and `tests/check_warning_flags_fixtures.cmake`, over databases it writes.
+  Accepted: a project tree with the option on and off, a dependency in the checkout's `_deps` and one in another tree's;
+  a parent tree. Refused, each named: an own unit without each flag, with `-Werror` when the option is off and without it
+  when on; a directory of `DIRECTORIES` with no unit; no dependency unit; a dependency unit with `-Wpedantic`; a parent
+  unit with a flag; a `PARENT_UNIT` that is no unit; fewer units than `MIN_UNITS`; an id that gets no flags; an entry with
+  no `"file"`; a missing database; a missing parameter.
+- **Done:** as Step 1; a scratch copy that counts a unit in another tree's `_deps` as the project's, or that ignores
+  `WARNINGS_AS_ERRORS`, fails the fixtures.
+
+### Step 3 — the workflow rule
+
+- `checks/check_workflow_options.cmake` (D3) and its fixtures: accepted, workflows that name the option in a comment
+  only; refused, a `-D<option>=OFF` on a run line, the name in an `env:` entry, no workflow, and an empty `OPTIONS`.
+- **Done:** as Step 1; a scratch copy that reads comments too, or that passes with no workflow, fails the fixtures.
+
+### Step 4 — v0.5.0
+
+- The README lists the module and the two checks; the release's notes say what a project changes at the pin move.
+- **Done:** `gh release list` shows v0.5.0 as Latest, and the CI run dispatched on the tag is read when it finishes.
+
+### Step 5 — flywheel-dag takes v0.5.0
+
+An issue in flywheel-dag first, linking this plan, and a short plan there that names this one.
+
+- The root calls the copy's function in place of its block, and keeps its line for an option that is off.
+  `test_warning_flags` runs the copy's scan over the running tree (`DIRECTORIES=tests;examples;benchmarks`);
+  `check_warning_option` runs it over the trees it makes, and its workflow part becomes `test_workflow_options`
+  (`OPTIONS=FLYWHEEL_DAG_WARNINGS_AS_ERRORS`). The tests register for exactly the three ids. Its `check_warning_flags`
+  goes.
+- **Done:** the `compile_commands.json` of every tree on the Mac has the same arguments as before the step; the full
+  build and ctest pass on the Mac and, in `ubuntu-dev`, in every configuration its workflows build.
+
+### Step 6 — cryptocogs takes v0.5.0
+
+An issue in cryptocogs first, linking this plan, and a short plan there that names this one.
+
+- D5's include and its new case. `test_warning_flags` runs the copy's scan over the running tree in place of its table
+  (`DIRECTORIES=src;tests`, and `tests/benchmarks` where the benchmarks are on); `check_warning_option` runs it over the
+  trees it makes; `test_workflow_options` (`OPTIONS=CRYPTOCOGS_WARNINGS_AS_ERRORS`) is new. `cmake/cryptocogs_warnings.cmake`
+  and its `check_warning_flags` go; `CLAUDE.md` follows, within its budget.
+- **Done:** as Step 5, with cryptocogs' trees, its benchmark trees among them.
+
+### Step 7 — the docs
+
+- build-tools#4 is closed with a comment that names the release and the two projects' commits.
+
+## Self-review
+
+Risks:
+
+- **A compile argument changes.** The list keeps its order, and each root keeps its call after the sanitizer's; the
+  takes compare every tree's database before and after.
+- **flywheel-dag narrows its compiler match** to the three ids. It builds with no other.
+- **The scan refuses a tree the projects accept today:** a unit in another tree's `_deps` was flywheel-dag's own, and now
+  is a dependency's; cryptocogs' trees are scanned for the first time. Each take runs its full ctest before its commit.
+
+Assumptions:
+
+- A `cmake -P` script includes a module of its own copy and runs the one-copy guard, as plan sanitizer-flags' scan does.
+
+What could go wrong:
+
+- A dependency that a project fetches starts to carry `-Wpedantic` itself, and the scan refuses it as a leak. The refusal
+  names the unit; such a dependency's directory is then given to the scan to skip, by a parameter added in a release.
+
+## Outcome
+
+(filled in as the steps land)
