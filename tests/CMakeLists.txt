@@ -78,3 +78,16 @@ add_test(NAME test_payload_fixtures
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/payload
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_payload_fixtures.cmake)
+# One CMake floor in build-tools: the root CMakeLists.txt states it, every other CMake file that states a minimum states the same, and
+# the README says it.
+add_test(NAME test_cmake_floor
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -P ${PROJECT_SOURCE_DIR}/checks/check_cmake_floor.cmake)
+
+# checks/check_cmake_floor.cmake, over checkouts that the test writes.
+add_test(NAME test_cmake_floor_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/cmake_floor
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_cmake_floor_fixtures.cmake)
