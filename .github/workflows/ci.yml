@@ -1,17 +1,16 @@
 name: CI
 
-# Documentation runs no test: no check here reads docs/ or a Markdown file.
+# A push or a pull request that changes only docs/ starts no run, since no test reads a file there; any other change starts
+# one, a change to README.md or CLAUDE.md included. test_ci_paths holds this list to the files that the build and tests read.
 on:
   push:
     branches: [ "main" ]
     paths-ignore:
       - 'docs/**'
-      - '**.md'
   pull_request:
     branches: [ "main" ]
     paths-ignore:
       - 'docs/**'
-      - '**.md'
   workflow_dispatch:
 
 jobs:
