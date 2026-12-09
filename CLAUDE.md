@@ -30,8 +30,9 @@ ctest --preset debug-macos-arm64
   `build_tools_copy.cmake` before anything else and no other file of build-tools, and a second copy's module is taken only
   where it is byte for byte the first's. The guards of two releases can both run, so the guard defines no function or macro
   and its two global properties keep their names (`test_one_copy`).
-- The payload lands in projects whose own checks read every file. It points at no issue and into no `docs/plans/`, it
-  holds no text that reads as a `FetchContent_Declare` call, and its scripts require exactly CMake 4.0.
+- The payload lands in projects whose own checks read every file, and `test_payload` holds it to what they accept: it
+  points at no issue and into no `docs/plans/`, holds no text that reads as a `FetchContent_Declare` call, and requires
+  exactly CMake 4.0 in each script and in no module.
 - A test works under a directory with a new name each run: on the container's bind mount, a process that enters a
   directory removed and made again under the same name can fail to read its working directory.
 - A release is gated on the Mac and in `ubuntu-dev`: the version commit, an annotated tag and a GitHub Release. A push
