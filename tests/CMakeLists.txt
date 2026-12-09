@@ -63,3 +63,18 @@ add_test(NAME test_strict_flags
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/strict_flags
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_strict_flags_fixtures.cmake)
+
+# The payload holds nothing that the checks of a project that takes it refuse. FLOOR is the CMake floor of those projects, which
+# build-tools cannot read.
+add_test(NAME test_payload
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DFLOOR=4.0
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_payload.cmake)
+
+# tests/check_payload.cmake, over payloads that the test writes.
+add_test(NAME test_payload_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/payload
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_payload_fixtures.cmake)
