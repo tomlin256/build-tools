@@ -1,7 +1,8 @@
 name: CI
 
 # A push or a pull request that changes only docs/ starts no run, since no test reads a file there; any other change starts
-# one, a change to README.md or CLAUDE.md included. test_ci_paths holds this list to the files that the build and tests read.
+# one, a change to README.md, CLAUDE.md or LICENSE included. test_ci_paths holds this list to the files that the build and tests
+# read; its READS names the two that tests read and name by no path, CLAUDE.md and LICENSE.
 on:
   push:
     branches: [ "main" ]

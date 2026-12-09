@@ -12,16 +12,18 @@
 #
 #   - accepts: headers with the guard, one of them through a header that it includes; two of one file name in two directories; a
 #     header whose guard follows includes found through INCLUDE_DIRS, a list of two; every glob at once, with a header that two of
-#     them find; STANDARD=26, at which C++23 is refused too, and STANDARD=20, at which C++17 alone is. It says how many headers it
-#     held, and leaves no unit behind;
+#     them find; STANDARD=26, at which C++23 is refused too, and STANDARD=20, at which C++17 alone is; globs with * and ? that match
+#     a header's name in exact case, beside a file that a . matching any character would find. It says how many headers it held,
+#     and leaves no unit behind;
 #   - rejects, each header named with the standard: a header with no guard, one whose guard says another standard, one that fails on
 #     a missing include before its guard, one guarded by a static_assert, which preprocessing does not reach, one whose guard lets
 #     C++20 through, one whose dependencies are not on the include path, and of two headers of one file name the one without a guard,
 #     and not the other; at STANDARD=26, a guard that lets C++23 through; every problem of a run in one refusal. A refusal keeps the
 #     units below WORK_DIR, each named for its header's whole path, and says where they are;
-#   - the usage, each named: a glob that finds no header, and one outside INCLUDE_DIR; an INCLUDE_DIR, and an INCLUDE_DIRS entry,
-#     that is not a directory, a "|" between two directories included; a STANDARD that is not a number, or not above 17; a CXX that
-#     cannot preprocess; HEADERS that names no glob; and a CXX, INCLUDE_DIR, HEADERS, STANDARD or WORK_DIR that is missing or empty.
+#   - the usage, each named: a glob that finds no header, globs that name a header's directory, name or extension in another case,
+#     which find none on every system, and one outside INCLUDE_DIR; an INCLUDE_DIR, and an INCLUDE_DIRS entry, that is not a
+#     directory, a "|" between two directories included; a STANDARD that is not a number, or not above 17; a CXX that cannot
+#     preprocess; HEADERS that names no glob; and a CXX, INCLUDE_DIR, HEADERS, STANDARD or WORK_DIR that is missing or empty.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the script and must fail here.
 
@@ -96,6 +98,9 @@ put(include/missing_first/needs.hpp "#pragma once\n#include <missing/nothing.hpp
 put(include/asserted/asserted.hpp "#pragma once\nstatic_assert(__cplusplus > 202002L, \"fixture requires C++23\");\n")
 put(include/mixed/a/same.hpp "#pragma once\ninline int same() { return 0; }\n")
 put(include/mixed/b/same.hpp "#pragma once\n${guard_23}")
+# A header with a capital in its name, and beside it a file without a guard that a glob whose . matched any character would find.
+put(include/cased/Guarded.hpp "#pragma once\n${guard_23}")
+put(include/cased/Gxhpp "#pragma once\n")
 put(not_a_directory "a file\n")
 
 # ── the runs ─────────────────────────────────────────────────────────────────
@@ -178,6 +183,9 @@ expect("STANDARD=26, at which C++23 is refused too" PASS
        ${common} -DSTANDARD=26 "-DHEADERS=cxx26/*.hpp")
 expect("STANDARD=20, at which C++17 alone is refused" PASS "1 header refuses -std=c++17 with 'requires C++20'"
        ${common} -DSTANDARD=20 "-DHEADERS=cxx20/*.hpp")
+# A glob's * and ? match a header's name in exact case, and its . is a dot.
+expect("globs that match a header's path in exact case" PASS "1 header refuses -std=c++17 and -std=c++20 with 'requires C++23'"
+       ${common} -DSTANDARD=23 "-DHEADERS=cased/G*.hpp;cased/Guarde?.hpp")
 
 # ── rejects ──────────────────────────────────────────────────────────────────
 expect("a header with no guard" FAIL
@@ -236,6 +244,11 @@ endif()
 # ── the usage ────────────────────────────────────────────────────────────────
 expect("a glob that finds no header" FAIL "HEADERS nowhere/*.hpp finds no header below ${scratch}/include"
        ${common} -DSTANDARD=23 "-DHEADERS=guarded/*.hpp;nowhere/*.hpp")
+# A glob that names a header's directory or name in another case finds nothing, on every system: on a case-sensitive file system the
+# header could not be included by that name.
+set(needles "HEADERS CASED/*.hpp finds no header" "HEADERS cased/*.HPP finds no header" "HEADERS cased/guarded.hpp finds no header")
+expect("globs that match a header's path in another case" FAIL "${needles}"
+       ${common} -DSTANDARD=23 "-DHEADERS=CASED/*.hpp;cased/*.HPP;cased/guarded.hpp")
 foreach(glob IN ITEMS "../include/guarded/*.hpp" "/guarded/*.hpp" "./guarded/*.hpp" "guarded/../guarded/*.hpp")
     expect("a glob outside INCLUDE_DIR, ${glob}" FAIL "HEADERS ${glob} is not a glob relative to INCLUDE_DIR"
            ${common} -DSTANDARD=23 "-DHEADERS=guarded/*.hpp;${glob}")
