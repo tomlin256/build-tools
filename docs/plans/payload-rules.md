@@ -1,6 +1,6 @@
 # The payload holds to what a taking project's own checks accept
 
-**Status: Proposed (2026-12-09).**
+**Status: Approved (2026-12-09).**
 
 Closes [build-tools#7](https://github.com/tomlin256/build-tools/issues/7).
 

@@ -1,6 +1,6 @@
 # The clang-tidy gate: one copy, in build-tools
 
-**Status: Proposed (2026-12-09).**
+**Status: Approved (2026-12-09).**
 
 Closes [build-tools#5](https://github.com/tomlin256/build-tools/issues/5).
 
