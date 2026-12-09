@@ -114,3 +114,9 @@ add_test(NAME test_standard_guard
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/standard_guard
         -DCXX=${CMAKE_CXX_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_standard_guard_fixtures.cmake)
+# checks/check_package_version.cmake, over version files that the test writes with write_basic_package_version_file.
+add_test(NAME test_package_version
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/package_version
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_package_version_fixtures.cmake)
