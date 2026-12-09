@@ -91,3 +91,18 @@ add_test(NAME test_cmake_floor_fixtures
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/cmake_floor
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_cmake_floor_fixtures.cmake)
+# build-tools' CLAUDE.md, which every session in this checkout loads, is at most 6000 bytes, and no CLAUDE.md of the checkout is over
+# 38000 characters.
+add_test(NAME test_claude_md_budget
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DROOT_BYTES=6000
+        -DFILE_CHARS=38000
+        -P ${PROJECT_SOURCE_DIR}/checks/check_claude_md_budget.cmake)
+
+# checks/check_claude_md_budget.cmake, over checkouts that the test writes.
+add_test(NAME test_claude_md_budget_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/claude_md_budget
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_claude_md_budget_fixtures.cmake)
