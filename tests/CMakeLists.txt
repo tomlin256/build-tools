@@ -120,3 +120,18 @@ add_test(NAME test_package_version
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/package_version
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_package_version_fixtures.cmake)
+# What build-tools' CI ignores is a file that no test reads. The checks are scripts in tests/ and checks/; CLAUDE.md is read
+# through a glob, which no search for a name finds.
+add_test(NAME test_ci_paths
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        "-DCHECK_DIRS=tests;checks"
+        -DREADS=CLAUDE.md
+        -P ${PROJECT_SOURCE_DIR}/checks/check_ci_paths.cmake)
+
+# checks/check_ci_paths.cmake, over trees that the test writes.
+add_test(NAME test_ci_paths_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/ci_paths
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_ci_paths_fixtures.cmake)
