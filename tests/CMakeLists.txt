@@ -106,3 +106,11 @@ add_test(NAME test_claude_md_budget_fixtures
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/claude_md_budget
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_claude_md_budget_fixtures.cmake)
+# checks/check_standard_guard.cmake, over headers that the test writes and that this tree's compiler preprocesses; it compiles
+# nothing.
+add_test(NAME test_standard_guard
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/standard_guard
+        -DCXX=${CMAKE_CXX_COMPILER}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_standard_guard_fixtures.cmake)

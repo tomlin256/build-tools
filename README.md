@@ -136,6 +136,8 @@ ctest --preset debug-macos-arm64
 ```
 
 Nothing is compiled: the tests are `cmake -P` scripts that configure stub projects. They need CMake 4.4 or later, and git.
+They need a C++ compiler too, GCC or Clang: the configure finds it, `test_target_options` configures a stub project
+with it, and `test_standard_guard` preprocesses headers with it.
 The design is [plan shared-build-tooling](docs/plans/shared-build-tooling.md),
 [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
