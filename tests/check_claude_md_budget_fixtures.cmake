@@ -16,12 +16,14 @@
 #     a whole path, as one relative to the working directory and as one that ends in a slash; a nested CLAUDE.md over the cap in
 #     bytes and at it in characters; a top CLAUDE.md at its budget in bytes and at the cap in characters, both in multibyte
 #     characters; files over every limit below each directory that the check skips (build*, cmake-build-*, .git, .claude and
-#     .cache at the top, node_modules at any depth), none of which is in the report;
+#     .cache at the top, node_modules at any depth), none of which is in the report, and beside them a file at the top named
+#     build.md, which is no such directory;
 #   - refuses, and the problems that it names are exactly the tree's: a top CLAUDE.md one byte over, one over in bytes through
 #     multibyte characters, and one over the cap in characters within its budget in bytes; a nested CLAUDE.md one character over,
-#     single-byte and multibyte; a CLAUDE.md over the cap below a directory named as a skipped one, but not at the top; no CLAUDE.md
-#     at the top, alone and with other problems; an import one byte over, one over in bytes through multibyte characters, a missing
-#     one and a directory; every problem of a tree in one run;
+#     single-byte and multibyte; a CLAUDE.md named in another case, claude.md at the top over its budget and docs/Claude.MD over
+#     the cap, the same on every system, beside a name that only holds claude.md, which is not read; a CLAUDE.md over the cap below
+#     a directory named as a skipped one, but not at the top; no CLAUDE.md at the top, alone and with other problems; an import one
+#     byte over, one over in bytes through multibyte characters, a missing one and a directory; every problem of a tree in one run;
 #   - the usage, each refusal naming what is wrong and the usage: IMPORTS without IMPORT_BYTES, and IMPORT_BYTES without IMPORTS; a
 #     limit that is not set, or not a count; no SOURCE_DIR, an empty one, and one that is not a directory.
 #
@@ -191,6 +193,13 @@ endforeach()
 set(want "CLAUDE.md: 10 bytes, 10 characters" "web/CLAUDE.md: 10 bytes, 10 characters")
 expect("files over every limit below the directories that the check skips" PASS skipped "${want}" ${limits})
 
+# Only a directory at the top is a build tree: a file there named build.md is no such directory, and build-x/ is one.
+put(build_names CLAUDE.md "${one_byte}" 10)
+put(build_names build.md "${one_byte}" 100)
+put(build_names build-x/CLAUDE.md "${one_byte}" 100)
+expect("a file build.md at the top, and a directory build-x/ that is skipped" PASS build_names
+       "CLAUDE.md: 10 bytes, 10 characters" ${limits})
+
 # ── refuses ──────────────────────────────────────────────────────────────────
 put(top_one_byte_over CLAUDE.md "${one_byte}" 41)
 expect("the top CLAUDE.md one byte over" REFUSE top_one_byte_over
@@ -216,6 +225,16 @@ put(nested_one_over_multibyte CLAUDE.md "${one_byte}" 10)
 put(nested_one_over_multibyte a/CLAUDE.md "${mixed}" 15 "${three_bytes}")
 expect("a nested CLAUDE.md one multibyte character over" REFUSE nested_one_over_multibyte
        "a/CLAUDE.md is 61 characters, over the 60 that FILE_CHARS allows" ${limits})
+
+# A CLAUDE.md is known by its name in any case, at the top and below it, on every system, and one at the top in any case is held to
+# the top one's budget; a name that only holds claude.md is not one.
+put(any_case claude.md "${one_byte}" 41)
+put(any_case docs/Claude.MD "${one_byte}" 61)
+put(any_case docs/claude.md.txt "${one_byte}" 100)
+set(want
+    "claude.md is 41 bytes, over the 40 that ROOT_BYTES allows"
+    "docs/Claude.MD is 61 characters, over the 60 that FILE_CHARS allows")
+expect("a CLAUDE.md named in another case, at the top and below it" REFUSE any_case "${want}" ${limits})
 
 # Only the top of the checkout holds what is not its own: below it, a directory named as a skipped one is read.
 put(skipped_at_the_top_only CLAUDE.md "${one_byte}" 10)

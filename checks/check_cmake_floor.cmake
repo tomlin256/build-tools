@@ -11,13 +11,15 @@
 # exactly that text, and README.md must say "CMake <floor> or later". Otherwise the next script copied from another project brings its
 # older floor back, and nothing notices.
 #
-# It reads the whole text, comments and strings included, of every CMakeLists.txt, *.cmake and *.cmake.in below SOURCE_DIR, except
-# what a checkout holds at its top that is not its own: a build tree (build*/ and cmake-build-*/, which hold the dependencies' files),
-# .git/, and .claude/, .cache/ and node_modules/, which hold copies of a checkout and other projects' files. A call is the command's
-# name in any case, any spaces or tabs, and an open parenthesis, as CMake reads one, wherever the text holds it: one that follows a \n
-# in a string is read too. It sets a minimum when VERSION is among its arguments, first or not, and then its arguments must be
-# VERSION <floor> alone: FATAL_ERROR, which CMake ignores, is refused too. A refusal names each such call as file:line, the line where
-# the call starts, with what it says.
+# It reads the whole text, comments and strings included, of every CMakeLists.txt, *.cmake and *.cmake.in below SOURCE_DIR, a name
+# compared in any case, so that a checkout gets one verdict on every system: sub/Upper.CMAKE is read on a case-sensitive file system
+# as on macOS. It skips the directories at the top of the checkout that hold what is not its own: a build tree (build*/ and
+# cmake-build-*/, which hold the dependencies' files), .git/, and .claude/, .cache/ and node_modules/, which hold copies of a checkout
+# and other projects' files; a file at the top is read whatever its name. A relative SOURCE_DIR is read from the working directory. A
+# call is the command's name in any case, any spaces or tabs, and an open parenthesis, as CMake reads one, wherever the text holds it:
+# one that follows a \n in a string is read too. It sets a minimum when VERSION is among its arguments, first or not, and then its
+# arguments must be VERSION <floor> alone: FATAL_ERROR, which CMake ignores, is refused too. A refusal names each such call as
+# file:line, the line where the call starts, with what it says.
 #
 # CMakePresets.json is not held to the floor: its cmakeMinimumRequired is the CMake that can read the file, not what the project needs,
 # and raising it turns an older CMake's clear refusal at the root into a confusing one.
@@ -35,6 +37,8 @@ set(usage "usage: cmake -DSOURCE_DIR=<dir> [-DEXEMPT=<path>;...] -P check_cmake_
 if("${SOURCE_DIR}" STREQUAL "")
     message(FATAL_ERROR "SOURCE_DIR is not set\n${usage}")
 endif()
+# The files are found and named relative to it, which takes an absolute path.
+get_filename_component(SOURCE_DIR "${SOURCE_DIR}" ABSOLUTE)
 
 # A call of the command, as CMake reads one: its name in any case, any spaces or tabs, and an open parenthesis. The group is the text
 # between the parentheses.
@@ -109,19 +113,23 @@ endif()
 set(floor "${CMAKE_MATCH_1}")
 
 # ── the CMake files of the checkout ──────────────────────────────────────────
+# Every file is listed, and a CMake file is told by its name in lower case: a glob of CMake's ignores case on macOS, not on Linux.
 file(GLOB top RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/*")
 set(files "")
 foreach(entry IN LISTS top)
-    if(entry MATCHES "^(build.*|cmake-build-.*|\\.git|\\.claude|\\.cache|node_modules)$")
+    if(NOT IS_DIRECTORY "${SOURCE_DIR}/${entry}")
+        set(found "${entry}")
+    elseif(entry MATCHES "^(build.*|cmake-build-.*|\\.git|\\.claude|\\.cache|node_modules)$")
         continue()
+    else()
+        file(GLOB_RECURSE found RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/${entry}/*")
     endif()
-    if(IS_DIRECTORY "${SOURCE_DIR}/${entry}")
-        file(GLOB_RECURSE found RELATIVE "${SOURCE_DIR}"
-             "${SOURCE_DIR}/${entry}/CMakeLists.txt" "${SOURCE_DIR}/${entry}/*.cmake" "${SOURCE_DIR}/${entry}/*.cmake.in")
-        list(APPEND files ${found})
-    elseif(entry STREQUAL "CMakeLists.txt" OR entry MATCHES "\\.cmake(\\.in)?$")
-        list(APPEND files "${entry}")
-    endif()
+    foreach(path IN LISTS found)
+        string(TOLOWER "${path}" name)
+        if(name MATCHES "(^|/)(cmakelists\\.txt|[^/]*\\.cmake|[^/]*\\.cmake\\.in)$")
+            list(APPEND files "${path}")
+        endif()
+    endforeach()
 endforeach()
 
 # ── the exempt files ─────────────────────────────────────────────────────────

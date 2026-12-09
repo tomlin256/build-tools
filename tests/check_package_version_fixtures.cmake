@@ -70,7 +70,8 @@ version_file(major-1.4.1 1.4.1 SameMajorVersion)
 version_file(major-1.5.0 1.5.0 SameMajorVersion)
 version_file(major-2.4.0 2.4.0 SameMajorVersion)
 # A SameMajorVersion file for 1.4.0 written by hand, which reads the request's numbers: it accepts a request for 1, and one for 1.4,
-# only when a number that the request leaves out is 0, as find_package gives it. No file that CMake writes reads the patch.
+# only when a number that the request leaves out is 0, as find_package gives it. No file that CMake writes reads the variable
+# PACKAGE_FIND_VERSION_PATCH: an ExactVersion file reads the request's patch from PACKAGE_FIND_VERSION.
 file(WRITE "${tree}/hand-1.4.0/FixtureConfigVersion.cmake" [=[
 set(PACKAGE_VERSION 1.4.0)
 set(PACKAGE_VERSION_COMPATIBLE FALSE)

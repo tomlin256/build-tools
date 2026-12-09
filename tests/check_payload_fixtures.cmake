@@ -16,12 +16,14 @@
 #     check's data, in a directory below checks/, that make no call, and a .DS_Store in checks/ and in modules/ that holds what the
 #     rules refuse;
 #   - rejects: a payload that breaks every rule is refused, and the report is exactly the <path>:<line>: <rule> of each problem that
-#     it holds, in eight files: a reference of build-tools, in LICENSE, and one of another repository; a # and a number with nothing
+#     it holds, in nine files: a reference of build-tools, in LICENSE, and one of another repository; a # and a number with nothing
 #     before them; an address under /issues/ and one under /pull/; a path into the plans in lower case and one in upper case; a
 #     FetchContent declaration as CMake documents it, one in lower case with a space before its parenthesis, one in a comment, one
 #     in a comment after code, and one whose parenthesis is on the next line; a call of cmake_minimum_required with another version,
 #     with a range, with FATAL_ERROR, in upper case with a space before its parenthesis, with another version in a check's data, and
-#     with the floor in a module; a script with no call. A refusal shows each text as it is written, and names the floor;
+#     with the floor in a module; a script with no call; a reference in a dotfile, .clang-tidy, in a directory below checks/, beside
+#     a .DS_Store that holds what every rule refuses and is not read. A refusal shows each text as it is written, and names the
+#     floor;
 #   - the floor is FLOOR: the payload that passes with 4.0 is refused with 4.1, each of its scripts named;
 #   - the payload line: an entry that is not there, and a directory that holds nothing but a .DS_Store, are refused, naming the
 #     entry and the line of tools/vendor.cmake, beside a problem of a file that is there; a vendor.cmake whose payload line is in a
@@ -279,6 +281,9 @@ put(rejects checks/data/CMakeLists.txt [=[
 @minimum@(VERSION 3.20)
 project(stub NONE)
 ]=])
+# git archive ships a dotfile, and a project's checks read it: one below an entry is read, and a .DS_Store beside it is not.
+put(rejects checks/data/.clang-tidy "Checks: '-*'\n# As other-repo@hash@9 says.\n")
+put(rejects checks/data/.DS_Store "@hash@1 @plans@ @declare@(x) @minimum@(VERSION 3.5)\n")
 run_check(rejects rejects 4.0)
 expect_report("rejects" rejects
     "LICENSE:3: an issue|a reference of build-tools, in LICENSE"
@@ -299,7 +304,8 @@ expect_report("rejects" rejects
     "checks/check_none.cmake: the floor|a script with no call"
     "checks/check_plans.cmake:3: the plans|a path into them"
     "checks/check_plans.cmake:4: the plans|in upper case"
-    "checks/data/CMakeLists.txt:1: the floor|another version in a check's data")
+    "checks/data/CMakeLists.txt:1: the floor|another version in a check's data"
+    "checks/data/.clang-tidy:2: an issue|a dotfile below an entry, beside a .DS_Store that is not read")
 expect_refusal("rejects, each text as it is written" rejects
     "an issue: build-tools${hash}2"
     "the plans: ${PLANS}"

@@ -21,6 +21,9 @@
 #     and twice in one file beside the floor; the floor with a patch number; a range in a script; FATAL_ERROR after and before VERSION;
 #     and a README.md that says another floor: the refusal is exactly those, each as file:line, in order;
 #   - the root: two calls, a range, none, and no root, are each refused, naming the root;
+#   - the files read: a file at the top whose name starts with build is read, and a directory build-x/ beside it is not; CMake files
+#     named in another case, at the top and below it, are read, and the same on every system, and a name that only holds .cmake is
+#     not; a SOURCE_DIR relative to the working directory is read whole;
 #   - the README: no README.md is refused, naming it;
 #   - EXEMPT: without it the exempt files are read and named; a file whose path only starts with an exempt directory is read;
 #     overlapping entries and a trailing slash pass; an entry that is not a relative path without . and .., and one that would exempt
@@ -251,6 +254,42 @@ put(root_none CMakeLists.txt "project(fixture NONE)\n")
 expect_fail("no call in the root" root_none ""
             "found 0 calls that set a minimum version in;root_none/CMakeLists.txt; the floor is its one")
 expect_fail("no root" root_missing "" "root_missing/CMakeLists.txt is not there")
+
+# ── the files read ───────────────────────────────────────────────────────────
+# A file at the top whose name starts with build is the checkout's own, and is read: only a directory there is a build tree.
+put(build_file CMakeLists.txt "@call@(VERSION @floor@)\nproject(fixture NONE)\n")
+put(build_file README.md "CMake @floor@ or later.\n")
+put(build_file build_options.cmake "@call@(VERSION @old@)\n")
+put(build_file build-x/CMakeLists.txt "@call@(VERSION @old@)\n")
+expect_report("a file at the top whose name starts with build" build_file ""
+              "build_options.cmake:1 says VERSION ${old}, not VERSION ${floor}")
+
+# A CMake file is known by its name in any case, at the top and below it, on every system; a name that only holds one is not.
+put(any_case CMakeLists.txt "@call@(VERSION @floor@)\nproject(fixture NONE)\n")
+put(any_case README.md "CMake @floor@ or later.\n")
+foreach(file IN ITEMS Top.CMAKE sub/Upper.CMAKE sub/Config.CMake.In sub/deeper/CMAKELISTS.TXT sub/notes.cmake.txt)
+    put(any_case ${file} "@call@(VERSION @old@)\n")
+endforeach()
+set(want
+    "Top.CMAKE:1 says VERSION ${old}, not VERSION ${floor}"
+    "sub/Config.CMake.In:1 says VERSION ${old}, not VERSION ${floor}"
+    "sub/Upper.CMAKE:1 says VERSION ${old}, not VERSION ${floor}"
+    "sub/deeper/CMAKELISTS.TXT:1 says VERSION ${old}, not VERSION ${floor}")
+expect_report("CMake files named in another case" any_case "" "${want}")
+
+# A SOURCE_DIR relative to the working directory names the checkout there, every file of it read.
+put(relative CMakeLists.txt "@call@(VERSION @floor@)\nproject(fixture NONE)\n")
+put(relative README.md "CMake @floor@ or later.\n")
+put(relative cmake/module.cmake "@call@(VERSION @old@)\n")
+execute_process(COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=relative -P "${script}" WORKING_DIRECTORY "${scratch}"
+                RESULT_VARIABLE relative_rc OUTPUT_VARIABLE relative_out ERROR_VARIABLE relative_err)
+math(EXPR cases "${cases} + 1")
+report_lines(got "${relative_out}\n${relative_err}")
+set(want "cmake/module.cmake:1 says VERSION ${old}, not VERSION ${floor}")
+if(relative_rc EQUAL 0 OR NOT "${got}" STREQUAL "${want}")
+    string(REGEX REPLACE "[ \t\r\n]+" " " flat "${relative_out} ${relative_err}")
+    string(APPEND failures "\n  a relative SOURCE_DIR: want a refusal that names exactly '${want}': ${flat}")
+endif()
 
 # ── the README ───────────────────────────────────────────────────────────────
 put(readme_none CMakeLists.txt "@call@(VERSION @floor@)\nproject(fixture NONE)\n")

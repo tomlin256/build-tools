@@ -7,8 +7,8 @@
 #
 # A workflow does not run for a push or a pull request whose changed paths all match its paths-ignore list. That is right for a
 # file that the run does not read, and silently wrong for any other: an ignored file that a build or a check reads can break in a
-# change that no run looked at. So this holds the lists to the checkout. It reads every .github/workflows/*.yml and *.yaml, and
-# in each workflow that a push or a pull request starts:
+# change that no run looked at. So this holds the lists to the checkout. It reads every workflow, a file directly in .github/workflows
+# whose name ends in .yml or .yaml, and in each that a push or a pull request starts:
 #
 #   - a paths-ignore list under one of its push and pull_request triggers has one under the other too, and the two are the same;
 #   - each entry is a file name or <dir>/** and nothing else: the check does not guess what another pattern matches;
@@ -25,9 +25,11 @@
 # nothing to ignore: it is skipped. The status line names both kinds. The check fails when it finds no workflow, none with either
 # trigger, none with a list, or no file that a check reads, so that a moved key or directory cannot pass by reading nothing.
 #
-# LINT_TESTS is the regular expression that selects the lint's tests, as ctest -R takes it. A workflow each of whose ctest
-# commands selects its tests with -R and exactly that expression, and in no other way, runs no check but the lint, so it may
-# ignore files that a check reads. A workflow with no ctest command, or with one that selects tests otherwise, runs the checks.
+# LINT_TESTS is the regular expression that selects the lint's tests, as ctest -R takes it. A line of a workflow holds one shell
+# command, or several that &&, ||, |, & and ; join outside quotes, and each command that names ctest is a ctest command. A workflow
+# each of whose ctest commands selects its tests with -R and exactly that expression, every -R of the command, runs no check but
+# the lint, so it may ignore files that a check reads. A workflow with no ctest command, or with one that selects tests otherwise,
+# runs the checks: `ctest -R '^lint_' && ctest` runs them.
 #
 # SAME_LISTS=ON holds every list to every other, so that one change starts every workflow or none: each workflow that a push or a
 # pull request starts has both triggers and a list under each, and every list is the same.
@@ -39,9 +41,12 @@
 # cannot read is not one that needs no list. So does a paths filter under push or pull_request, which runs the workflow only for
 # the files that it names, whatever else changed: this check holds ignore lists only.
 #
-# The checkout is every file below SOURCE_DIR, less what a checkout holds at its top that is not its own: a build tree (build*/
-# and cmake-build-*/, which hold the dependencies' files), .git/, and .claude/, .cache/ and node_modules/, which hold copies of a
-# checkout and other projects' files.
+# The checkout is every file below SOURCE_DIR, less those in the directories at its top that hold what is not its own: a build
+# tree (build*/ and cmake-build-*/, which hold the dependencies' files), .git/, and .claude/, .cache/ and node_modules/, which hold
+# copies of a checkout and other projects' files; a file at the top is the checkout's own, whatever its name. Paths are matched
+# in exact case, as git and GitHub hold them, so that a checkout gets one verdict on every system: an entry names a file or a
+# directory of the checkout in exact case, and a workflow is a file in .github/workflows, spelled so, though its extension, .yml
+# or .yaml, is read in any case, so that no file that GitHub might run as a workflow goes unread.
 #
 # CHECK_DIRS, READS and INPUTS are lists of paths relative to SOURCE_DIR, without . or .. in them. A directory of CHECK_DIRS
 # holds a script; an entry of READS or INPUTS is a file, or a directory with every file below it. An entry at which the checkout
@@ -116,14 +121,11 @@ endfunction()
 file(GLOB top RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/*")
 set(all_files "")
 foreach(entry IN LISTS top)
-    if(entry MATCHES "^(build.*|cmake-build-.*|\\.git|\\.claude|\\.cache|node_modules)$")
-        continue()
-    endif()
-    if(IS_DIRECTORY "${SOURCE_DIR}/${entry}")
+    if(NOT IS_DIRECTORY "${SOURCE_DIR}/${entry}")
+        list(APPEND all_files "${entry}")
+    elseif(NOT entry MATCHES "^(build.*|cmake-build-.*|\\.git|\\.claude|\\.cache|node_modules)$")
         file(GLOB_RECURSE found RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/${entry}/*")
         list(APPEND all_files ${found})
-    else()
-        list(APPEND all_files "${entry}")
     endif()
 endforeach()
 list(SORT all_files)
@@ -204,13 +206,31 @@ if(NOT "${LINT_TESTS}" STREQUAL "")
     encode("${LINT_TESTS}" lint_text)
 endif()
 
-# selects_lint(<line> <out>): whether the ctest command on <line> selects its tests with -R and LINT_TESTS, and in no other way.
-function(selects_lint line out)
+# commands(<line> <out>): the shell commands of an encoded line, as a list. A command ends at &&, ||, |, & or ; outside quotes, so
+# that `ctest -R '^lint_' && ctest` is two commands, and `-R '^(lint_|format_)'` one argument.
+function(commands line out)
+    string(REGEX MATCHALL "'[^']*'|\"[^\"]*\"|&&|[|][|]|[|]|&|<semicolon>|[^'\"&|<]+|." tokens "${line}")
+    set(found "")
+    set(command "")
+    foreach(token IN LISTS tokens)
+        if(token MATCHES "^(&&|[|][|]|[|]|&|<semicolon>)$")
+            list(APPEND found "${command}")
+            set(command "")
+        else()
+            string(APPEND command "${token}")
+        endif()
+    endforeach()
+    list(APPEND found "${command}")
+    set(${out} "${found}" PARENT_SCOPE)
+endfunction()
+
+# selects_lint(<command> <out>): whether the ctest command selects its tests with -R and LINT_TESTS, every -R of it.
+function(selects_lint command out)
     set(${out} FALSE PARENT_SCOPE)
     if(lint_text STREQUAL "")
         return()
     endif()
-    string(REGEX MATCHALL "(^|[ \t])(-R|--tests-regex)[ \t]+('[^']*'|\"[^\"]*\"|[^ \t'\"]+)" selections "${line}")
+    string(REGEX MATCHALL "(^|[ \t])(-R|--tests-regex)[ \t]+('[^']*'|\"[^\"]*\"|[^ \t'\"]+)" selections "${command}")
     if("${selections}" STREQUAL "")
         return()
     endif()
@@ -225,8 +245,9 @@ function(selects_lint line out)
     set(${out} TRUE PARENT_SCOPE)
 endfunction()
 
-file(GLOB workflow_files "${SOURCE_DIR}/.github/workflows/*.yml" "${SOURCE_DIR}/.github/workflows/*.yaml")
-list(SORT workflow_files)
+# The workflows, from the files of the checkout, whose names are matched in exact case on every system.
+set(workflow_files "${all_files}")
+list(FILTER workflow_files INCLUDE REGEX "^\\.github/workflows/[^/]+\\.([Yy][Mm][Ll]|[Yy][Aa][Mm][Ll])$")
 
 set(problems "")
 set(unreadable 0)                           # the workflows, and the lists in them, that this check cannot read
@@ -238,9 +259,8 @@ set(n 0)                                    # a listed workflow's name, entries 
                                             # and listed_suite_<n>; an entry is "<line>|<entry>"
 set(same_count 0)                           # with SAME_LISTS, the lists; the i-th is same_name_<i>, same_kind_<i>,
                                             # same_line_<i> and same_entries_<i>
-foreach(workflow IN LISTS workflow_files)
-    file(RELATIVE_PATH name "${SOURCE_DIR}" "${workflow}")
-    file(READ "${workflow}" yaml)
+foreach(name IN LISTS workflow_files)
+    file(READ "${SOURCE_DIR}/${name}" yaml)
     string(REPLACE "\r" "" yaml "${yaml}")
     encode("${yaml}" yaml)
     # Each line starts with a bar, so that no line is an empty item and each keeps its number.
@@ -259,7 +279,7 @@ foreach(workflow IN LISTS workflow_files)
         set(key_${kind} 0)                  # the line of its paths-ignore key
         set(trigger_${kind} 0)              # the line of the trigger
     endforeach()
-    set(ctest_lines 0)
+    set(ctest_commands 0)
     set(ctest_more 0)                       # the ctest commands that select more than the lint's tests
     foreach(item IN LISTS lines)
         math(EXPR number "${number} + 1")
@@ -269,11 +289,16 @@ foreach(workflow IN LISTS workflow_files)
         endif()
         string(REGEX REPLACE "[ \t]+#.*$" "" code "${line}")          # less a comment after it
         if(code MATCHES "ctest")
-            math(EXPR ctest_lines "${ctest_lines} + 1")
-            selects_lint("${code}" lint)
-            if(NOT lint)
-                math(EXPR ctest_more "${ctest_more} + 1")
-            endif()
+            commands("${code}" line_commands)
+            foreach(command IN LISTS line_commands)
+                if(command MATCHES "ctest")
+                    math(EXPR ctest_commands "${ctest_commands} + 1")
+                    selects_lint("${command}" lint)
+                    if(NOT lint)
+                        math(EXPR ctest_more "${ctest_more} + 1")
+                    endif()
+                endif()
+            endforeach()
         endif()
         if(NOT line MATCHES "^[ \t]")       # a top-level key ends the one before it
             set(in_on FALSE)
@@ -433,7 +458,7 @@ foreach(workflow IN LISTS workflow_files)
         continue()
     endif()
     # A workflow whose every ctest command selects the lint's tests is the lint; any other runs the checks.
-    if(ctest_lines EQUAL 0 OR ctest_more GREATER 0)
+    if(ctest_commands EQUAL 0 OR ctest_more GREATER 0)
         set(suite TRUE)
     else()
         set(suite FALSE)

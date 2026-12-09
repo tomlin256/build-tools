@@ -8,12 +8,15 @@
 #
 # A project that builds as C++<STANDARD> never runs its guards, so nothing else would notice one that does not work: this holds the
 # guards themselves. Each glob of HEADERS, relative to INCLUDE_DIR and without . or .. in it, must find a header there: a header added
-# later is held with no change here, and a wrong path cannot pass by finding nothing. Each header found gets a unit of its own that
-# includes it and nothing else, and the unit is preprocessed (-E) at every standard from C++17 below STANDARD, which come every three
-# years: -std=c++17 and -std=c++20 for STANDARD=23. Each run must fail, and with "requires C++<STANDARD>": a header that preprocesses
-# has no guard, and one that fails for another reason, such as an include that is not found, has not shown that it refuses. The guard
-# is an #error, in the header or in one that it includes. A static_assert is no guard here, since preprocessing does not reach it;
-# preprocessing is what keeps the headers' own dependencies from being parsed at a standard that they need not support.
+# later is held with no change here, and a wrong path cannot pass by finding nothing. A glob's * matches any run of characters but /,
+# its ? any one character but /, and every other character itself, in exact case on every system: a header is included by its exact
+# name on a case-sensitive file system, so a glob that names one in another case finds it on no system. Each header found gets a
+# unit of its own that includes it and nothing else, and the unit is preprocessed (-E) at every standard from C++17 below STANDARD,
+# which come every three years: -std=c++17 and -std=c++20 for STANDARD=23. Each run must fail, and with "requires C++<STANDARD>": a
+# header that preprocesses has no guard, and one that fails for another reason, such as an include that is not found, has not shown
+# that it refuses. The guard is an #error, in the header or in one that it includes. A static_assert is no guard here, since
+# preprocessing does not reach it; preprocessing is what keeps the headers' own dependencies from being parsed at a standard that
+# they need not support.
 #
 # INCLUDE_DIRS are the include directories of the headers' dependencies, so that the guard is the only thing that can fail; an entry
 # that is not a directory is refused. CXX takes GCC's options, as GCC and Clang do. Before the headers, a unit that includes nothing
@@ -112,12 +115,28 @@ foreach(standard IN LISTS standards)
 endforeach()
 
 # ── the headers, each in a unit of its own ───────────────────────────────────
+# glob_regex(<glob> <out>): the regular expression that matches, in exact case, the paths that <glob> matches.
+function(glob_regex glob out)
+    set(regex "${glob}")
+    foreach(special IN ITEMS "\\" "^" "$" "." "+" "|" "(" ")" "[" "]")
+        string(REPLACE "${special}" "\\${special}" regex "${regex}")
+    endforeach()
+    string(REPLACE "*" "[^/]*" regex "${regex}")
+    string(REPLACE "?" "[^/]" regex "${regex}")
+    set(${out} "^${regex}$" PARENT_SCOPE)
+endfunction()
+
+# Every file below INCLUDE_DIR, named as its directories hold it, which each glob's expression then matches. A glob of CMake's ignores
+# case on macOS, not on Linux, and a directory that it names, it returns in the glob's spelling.
+file(GLOB_RECURSE below FOLLOW_SYMLINKS LIST_DIRECTORIES false RELATIVE "${include_dir}" "${include_dir}/*")
 set(problems "")
 set(headers "")
 foreach(glob IN LISTS globs)
-    file(GLOB found LIST_DIRECTORIES false RELATIVE "${include_dir}" "${include_dir}/${glob}")
+    glob_regex("${glob}" regex)
+    set(found "${below}")
+    list(FILTER found INCLUDE REGEX "${regex}")
     if(found STREQUAL "")
-        string(APPEND problems "  HEADERS ${glob} finds no header below ${include_dir}\n")
+        string(APPEND problems "  HEADERS ${glob} finds no header below ${include_dir}, its names matched in exact case\n")
     endif()
     list(APPEND headers ${found})
 endforeach()

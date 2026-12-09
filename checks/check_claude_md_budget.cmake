@@ -19,8 +19,10 @@
 # at all. A missing CLAUDE.md at the top, and a file of IMPORTS that is missing or is a directory, are refused: a check that found
 # nothing to measure would hold nothing. Every file over its limit, and every one missing, is named in one run.
 #
-# It finds each CLAUDE.md by its name, below SOURCE_DIR except where a checkout holds what is not its own: a build tree (build*/ and
-# cmake-build-*/), .git/, and .claude/ and .cache/, which hold copies of a checkout, at the top, and node_modules/ at any depth. It
+# It finds each CLAUDE.md by its name in any case, as Claude Code on macOS loads a claude.md as CLAUDE.md, so that a checkout gets
+# one verdict on every system: one at the top, in any case, is the top one. It looks below SOURCE_DIR, but not in the directories
+# where a checkout holds what is not its own: a build tree (build*/ and cmake-build-*/), .git/, and .claude/ and .cache/, which hold
+# copies of a checkout, at the top, and node_modules/ at any depth; a file at the top is no such directory, whatever its name. It
 # names no file of the checkout by its path, so that a check of the paths that a workflow ignores, which takes a path that a check
 # script writes after SOURCE_DIR for a file that the script reads, does not count CLAUDE.md as read: whether a change to CLAUDE.md
 # alone must start the suite is the project's to say. The files of IMPORTS reach it as a parameter for the same reason.
@@ -79,35 +81,38 @@ function(measure file bytes_out characters_out)
 endfunction()
 
 # ── every CLAUDE.md of the checkout ──────────────────────────────────────────
+# Every file is listed, and a CLAUDE.md is told by its name in lower case: a glob of CMake's ignores case on macOS, not on Linux.
 file(GLOB top RELATIVE "${source}" "${source}/*")
 set(files "")
 foreach(entry IN LISTS top)
-    if(entry MATCHES "^(build.*|cmake-build-.*|\\.git|\\.claude|\\.cache|node_modules)$")
+    if(NOT IS_DIRECTORY "${source}/${entry}")
+        set(found "${entry}")
+    elseif(entry MATCHES "^(build.*|cmake-build-.*|\\.git|\\.claude|\\.cache|node_modules)$")
         continue()
+    else()
+        file(GLOB_RECURSE found RELATIVE "${source}" "${source}/${entry}/*")
     endif()
-    if(IS_DIRECTORY "${source}/${entry}")
-        file(GLOB_RECURSE found RELATIVE "${source}" "${source}/${entry}/CLAUDE.md")
-        foreach(path IN LISTS found)
-            if(NOT path MATCHES "(^|/)node_modules/")
-                list(APPEND files "${path}")
-            endif()
-        endforeach()
-    elseif(entry STREQUAL "CLAUDE.md")
-        list(APPEND files "${entry}")
-    endif()
+    foreach(path IN LISTS found)
+        string(TOLOWER "${path}" name)
+        if(name MATCHES "(^|/)claude\\.md$" AND NOT path MATCHES "(^|/)node_modules/")
+            list(APPEND files "${path}")
+        endif()
+    endforeach()
 endforeach()
 list(SORT files)
+set(top_files "${files}")
+list(FILTER top_files EXCLUDE REGEX "/")
 
 set(problems "")
 set(report "")
-if(NOT "CLAUDE.md" IN_LIST files)
+if("${top_files}" STREQUAL "")
     string(APPEND problems "  no CLAUDE.md at the top, which every session loads: a check that found nothing to measure would hold "
                            "nothing\n")
 endif()
 foreach(path IN LISTS files)
     measure("${source}/${path}" bytes characters)
     string(APPEND report "  ${path}: ${bytes} bytes, ${characters} characters\n")
-    if(path STREQUAL "CLAUDE.md" AND bytes GREATER ROOT_BYTES)
+    if(path IN_LIST top_files AND bytes GREATER ROOT_BYTES)
         string(APPEND problems "  ${path} is ${bytes} bytes, over the ${ROOT_BYTES} that ROOT_BYTES allows\n")
     endif()
     if(characters GREATER FILE_CHARS)

@@ -14,18 +14,21 @@
 #   - accepts: one list under both triggers, in another order, quoted, and with comments, some of which name a key; a workflow
 #     with no list beside one with a list, and one with neither trigger, which is skipped; a .yaml file; a lint workflow that
 #     ignores files that a check reads, its tests selected by -R and LINT_TESTS in each spelling, beside a comment that names
-#     ctest; a file that only a script outside CHECK_DIRS names, or only as a directory; a directory of CHECK_DIRS written with
-#     a slash at its end; a path that only INPUTS or READS would protect, when it is not given; under SAME_LISTS every list the
-#     same, and without it lists that differ between workflows;
-#   - refuses, each named: no workflow; none that a push or a pull request starts; the triggers on the line of 'on:', a quoted
-#     'on', triggers at another indentation; an entry that is a pattern; one that matches no file, and one under a directory that
-#     the check skips; one that covers each kind of build input, and a file and a directory of INPUTS; one that covers a file
-#     that a script names, in each directory of CHECK_DIRS and below it, and a file and a directory of READS; a lint workflow run
-#     without LINT_TESTS, or with a ctest command that selects its tests otherwise, or with none; two lists in one workflow that
-#     differ, and a list under one trigger only; a paths filter, a list on the line of its key or of its trigger, a quoted key, a
-#     key at another indentation, a key with no entry, and an empty entry; no workflow with a list, and no file that a check
-#     reads; under SAME_LISTS a workflow with one trigger, one with no list, an empty list (refused without SAME_LISTS too),
-#     and lists that differ between workflows; and every problem of a tree in one run;
+#     ctest, and selected by an expression that holds a | in quotes, before && and a command that runs no ctest; a file that only
+#     a script outside CHECK_DIRS names, or only as a directory; a directory of CHECK_DIRS written with a slash at its end; a path
+#     that only INPUTS or READS would protect, when it is not given; an entry that names a file at the top whose name starts with
+#     build; under SAME_LISTS every list the same, and without it lists that differ between workflows;
+#   - refuses, each named: no workflow; none that a push or a pull request starts; a workflow in .GitHub/workflows, which is no
+#     workflow on any system; one whose extension is in capitals, which is read; the triggers on the line of 'on:', a quoted
+#     'on', triggers at another indentation; an entry that is a pattern; one that matches no file, one in another case, and one
+#     under a directory that the check skips; one that covers each kind of build input, and a file and a directory of INPUTS; one
+#     that covers a file that a script names, in each directory of CHECK_DIRS and below it, and a file and a directory of READS;
+#     a lint workflow run without LINT_TESTS, or with a ctest command that selects its tests otherwise, or that follows the
+#     lint's on its line after &&, ||, ;, | or &, or with none; two lists in one workflow that differ, and a list under one
+#     trigger only; a paths filter, a list on the line of its key or of its trigger, a quoted key, a key at another indentation,
+#     a key with no entry, and an empty entry; no workflow with a list, and no file that a check reads; under SAME_LISTS a
+#     workflow with one trigger, one with no list, an empty list (refused without SAME_LISTS too), and lists that differ between
+#     workflows; and every problem of a tree in one run;
 #   - the parameters: an entry of CHECK_DIRS, READS or INPUTS that is not there, or is written another way, or is under a
 #     directory that the check skips, a directory of CHECK_DIRS that holds no script, each named and all in one run; no
 #     SOURCE_DIR, one that is not a directory, no CHECK_DIRS, and a SAME_LISTS that is not a switch.
@@ -221,6 +224,12 @@ listed(lint_spellings lint.yml "${lint_entries}"
        "    - run: ctest --preset fixture -R \"^lint_\"\n    - run: ctest --preset fixture --tests-regex ^lint_ -j 4\n")
 expect("the lint's tests selected in each spelling" PASS "runs only the lint"
        "-DSOURCE_DIR=${scratch}/lint_spellings" "${dirs}" ${lint_parameters})
+# An operator inside quotes joins no commands: the expression is one argument, and the command after && runs no ctest.
+tree(lint_quoted)
+listed(lint_quoted ci.yml "docs/**")
+listed(lint_quoted lint.yml "${lint_entries}" "    - run: ctest --preset fixture -R '^(lint_|format_)' && echo done\n")
+expect("the lint's tests selected by an expression that holds a |" PASS "runs only the lint"
+       "-DSOURCE_DIR=${scratch}/lint_quoted" "${dirs}" "-DREADS=CLAUDE.md" "-DLINT_TESTS=^(lint_|format_)")
 
 # misc/unread.txt is named by a script outside CHECK_DIRS, and below a directory that a script in it names.
 tree(outside)
@@ -243,6 +252,19 @@ tree(skipped_dirs)
 listed(skipped_dirs ci.yml ".cache/**;build/**")
 set(needles "${wf}/ci.yml:5,10: .cache/** matches no file of the checkout" "${wf}/ci.yml:6,11: build/** matches no file")
 expect("entries under directories that the check skips" FAIL "${needles}" "-DSOURCE_DIR=${scratch}/skipped_dirs" "${dirs}")
+
+# Only a directory at the top is a build tree: a file there whose name starts with build is the checkout's own.
+tree(build_file)
+file(WRITE "${scratch}/build_file/build_notes.txt" "Notes.\n")
+listed(build_file ci.yml "build_notes.txt")
+expect("an entry that names a file at the top whose name starts with build" PASS "ci.yml ignores build_notes.txt (1 file)"
+       "-DSOURCE_DIR=${scratch}/build_file" "${dirs}")
+
+# An entry matches a path in exact case, as GitHub matches it, on every system.
+tree(entry_case)
+listed(entry_case ci.yml "DOCS/**;readme.md")
+set(needles "${wf}/ci.yml:5,10: DOCS/** matches no file of the checkout" "${wf}/ci.yml:6,11: readme.md matches no file")
+expect("entries in another case" FAIL "${needles}" "-DSOURCE_DIR=${scratch}/entry_case" "${dirs}")
 
 # Each kind of build input, and the INPUTS of a project.
 foreach(input IN ITEMS CMakeLists.txt src/CMakeLists.txt CMakePresets.json cmake/fixture.cmake cmake/fixture-config.cmake.in
@@ -298,11 +320,18 @@ set(needles "${wf}/lint.yml:6,13: README.md covers README.md, which tests/check_
             "${wf}/lint.yml:7,14: CLAUDE.md covers CLAUDE.md, which READS names"
             "${wf}/lint.yml:8,15: notes/read.txt covers notes/read.txt, which checks/check_notes.cmake reads")
 expect("a lint workflow, with no LINT_TESTS" FAIL "${needles}" "-DSOURCE_DIR=${scratch}/lint" "${dirs}" "-DREADS=CLAUDE.md")
+# A ctest command that selects otherwise makes the workflow run the checks, and so does one that follows the lint's on its line,
+# whatever joins the two.
 foreach(steps IN ITEMS "    - run: ctest --preset fixture -R '^lint_'\n    - run: ctest --preset fixture\n"
                        "    - run: ctest --preset fixture -R '^lint_units'\n"
                        "    - run: ctest --preset fixture -R '^lint_' -R '^unit_'\n"
                        "    - run: ctest --preset fixture -E '^lint_'\n"
-                       "    - run: cmake --build --preset fixture\n")
+                       "    - run: cmake --build --preset fixture\n"
+                       "    - run: ctest --preset fixture -R '^lint_' && ctest --preset fixture\n"
+                       "    - run: ctest --preset fixture -R '^lint_' || ctest --preset fixture\n"
+                       "    - run: ctest --preset fixture -R '^lint_'; ctest --preset fixture\n"
+                       "    - run: ctest --preset fixture -R '^lint_' | ctest --preset fixture\n"
+                       "    - run: ctest --preset fixture -R '^lint_' & ctest --preset fixture\n")
     string(MD5 hash "${steps}")
     string(SUBSTRING "${hash}" 0 8 hash)
     tree(lint_${hash})
@@ -394,6 +423,20 @@ flawed(empty_entry "  push:\n    paths-ignore:\n      - 'docs/**'\n      - ''\n"
 tree(no_workflow)
 expect("no workflow" FAIL "found no workflow (*.yml or *.yaml) in .github/workflows"
        "-DSOURCE_DIR=${scratch}/no_workflow" "${dirs}")
+# GitHub reads the workflows in .github/workflows, spelled so: on every system, one in .GitHub/workflows is no workflow.
+tree(upper_directory)
+file(REMOVE_RECURSE "${scratch}/upper_directory/.github")
+file(WRITE "${scratch}/upper_directory/.GitHub/workflows/ci.yml"
+     "on:\n  push:\n    paths-ignore:\n      - 'docs/**'\n  pull_request:\n    paths-ignore:\n      - 'docs/**'\n"
+     "jobs:\n  test:\n    steps:\n    - run: ctest --preset fixture\n")
+expect("a workflow in .GitHub/workflows" FAIL "found no workflow (*.yml or *.yaml) in .github/workflows"
+       "-DSOURCE_DIR=${scratch}/upper_directory" "${dirs}")
+# A workflow's extension is read in any case, so that no file that GitHub might run goes unread.
+tree(upper_extension)
+listed(upper_extension ci.yml "docs/**")
+listed(upper_extension lint.YAML "src/a.cpp")
+expect("a workflow whose extension is in capitals" FAIL "${wf}/lint.YAML:5,9: src/a.cpp covers the build input src/a.cpp"
+       "-DSOURCE_DIR=${scratch}/upper_extension" "${dirs}")
 tree(no_trigger)
 workflow(no_trigger nightly.yml "on:\n  schedule:\n    - cron: '17 3 * * *'\n")
 expect("no workflow that a push or a pull request starts" FAIL "found no workflow with a push or a pull_request trigger"
