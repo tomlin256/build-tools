@@ -135,3 +135,11 @@ add_test(NAME test_ci_paths_fixtures
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/ci_paths
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_ci_paths_fixtures.cmake)
+
+# modules/build_tools_sanitizers.cmake: each sanitizer mode's options, in their order, and the refusal of any other mode, of a call
+# without OPTION_NAME and of an argument that it does not know, each case in a cmake -P script that the test writes.
+add_test(NAME test_sanitizer_flags
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_flags
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sanitizer_flags.cmake)
