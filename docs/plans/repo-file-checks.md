@@ -311,3 +311,8 @@ What could go wrong:
   - Not held, by design: a `.claude/CLAUDE.md`, since `.claude/` holds worktrees' copies of a checkout and is skipped.
   - Found on the way and opened: build-tools#8 (a case of `test_strict_flags` passes one file where it means two) and
     build-tools#9 (`check_non_target_directives` skips a top-level file named `build*`, and its walk depends on case).
+- **Step 6** (`5ea672f`). The README lists the five checks, what each holds and its parameters.
+  [v0.2.0](https://github.com/tomlin256/build-tools/releases/tag/v0.2.0) is tagged and released, Latest; its notes say
+  what a project changes at the pin move. The full ctest passed on the Mac and in `ubuntu-dev` before the tag, 18 of 18,
+  and the CI run dispatched on the tag passed on both runners
+  ([run 48635288696](https://github.com/tomlin256/build-tools/actions/runs/48635288696)).

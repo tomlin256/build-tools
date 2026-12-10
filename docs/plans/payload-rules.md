@@ -1,6 +1,6 @@
 # The payload holds to what a taking project's own checks accept
 
-**Status: Approved (2026-12-09).**
+**Status: Done (2026-12-10).**
 
 Closes [build-tools#7](https://github.com/tomlin256/build-tools/issues/7).
 
@@ -130,3 +130,5 @@ What could go wrong:
   the payload line not anchored, taken twice, or missing; a missing entry or an empty directory passing; lines counted
   from 0; a range or `FATAL_ERROR` accepted; every dotfile skipped. A fresh review found the dotfile case missing; the
   rest held.
+- CI: the run on the v0.2.0 tag, whose commit `5ea672f` holds both commits, passed on both runners
+  ([run 48635288696](https://github.com/tomlin256/build-tools/actions/runs/48635288696)).
