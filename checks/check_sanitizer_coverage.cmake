@@ -26,15 +26,18 @@
 #     "file" is named by its index, counted from 0. A link line cannot see a unit: a static library has none, and a program that
 #     links one carries the link options whether or not its units were compiled with the compile options.
 #   - The link side, read only when MIN_EXECUTABLES is given: the link.txt that the Makefiles generator writes for each target that
-#     CMakeFiles/TargetDirectories.txt lists, so that a directory left behind by a target that is gone is not read. A link.txt with
-#     no -o argument archives a static library and is passed over; every other is a link line, of a program or a shared library,
-#     and must carry every link option of the mode and no -fno-sanitize=. The Ninja generator writes no link.txt, so a Ninja tree
-#     is read without MIN_EXECUTABLES, on its compile side alone.
+#     CMakeFiles/TargetDirectories.txt lists, so that a directory left behind by a target that is gone is not read. Each line of a
+#     link.txt is a command of its own, as cmake -E cmake_link_script runs it. A link.txt is a link line, of a program or a shared
+#     library, when one of its commands has a -o argument, and each such command must carry every link option of the mode and no
+#     -fno-sanitize=, and is named by its line; its other commands are passed over, and so is a link.txt with none, as a static
+#     library's ar and ranlib. The Ninja generator writes no link.txt, so a Ninja tree is read without MIN_EXECUTABLES, on its
+#     compile side alone.
 #
-# A command is split into its arguments as a POSIX shell splits it: white space outside quotes, a run of spaces, a tab or a line
-# break, separates them, quotes group, and a backslash escapes. An option is one whole argument: -fsanitize=address is not
-# -fsanitize=address,undefined, and an option inside a quoted argument, as in -DNOTE="built with -fsanitize=thread", is not that
-# option. The text of a command is never searched.
+# A command is split into its arguments as CMake splits one, with separate_arguments(UNIX_COMMAND), which is how cmake -E
+# cmake_link_script splits each line of a link.txt too: white space outside quotes, a run of spaces, a tab or a line break,
+# separates them, quotes group, and a backslash escapes the next character. An option is one whole argument: -fsanitize=address is
+# not -fsanitize=address,undefined, and an option inside a quoted argument, as in -DNOTE="built with -fsanitize=thread", is not that
+# option. The text of a command is never searched. A path or an argument may hold any character, as é, [, ] or a \ at its end.
 #
 # Both sides read files whose layout is CMake's and no contract, so each has a floor, which the project gives and which has no
 # default: fewer units than MIN_UNITS, or fewer link lines than MIN_EXECUTABLES, are refused, so that an empty or partial tree, a
@@ -43,10 +46,11 @@
 # the scan is seen to reach them.
 #
 # Every problem is reported in one run, each naming its unit, its link.txt or its directory, and then the check fails. What it
-# cannot read, a database that is not there or not in CMake's layout, a list of targets that is not there, or fewer units or link
-# lines than a floor, is reported with what to do: configure the tree, or name the right one; the advice on giving the options
-# follows only a unit or a link line that lacks them, has -fno-sanitize= or undoes one. A pass says how many units and link lines it
-# read, or that it did not read the link side. A parameter that is missing or wrong is refused, each one named, with the usage.
+# cannot read, a database that is not there or not in CMake's layout, a list of targets that is not there, or none of whose
+# directories exists, as in a tree configured at another path, or fewer units or link lines than a floor, is reported with what to
+# do; the advice on giving the options follows only a unit or a link line that lacks them, has -fno-sanitize= or undoes one. A pass
+# says how many units and link lines it read, or that it did not read the link side. A parameter that is missing or wrong is
+# refused, each one named, with the usage.
 #
 # BUILD_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a sanitizer tree's place
 # and must fail here.
@@ -55,6 +59,31 @@ cmake_minimum_required(VERSION 4.0)
 
 string(CONCAT usage "usage: cmake -DBUILD_DIR=<dir> -DMODE=<asan|tsan> -DMIN_UNITS=<n> [-DMIN_EXECUTABLES=<n>] "
                     "[-DUNITS_FROM=<dir>;...] -P check_sanitizer_coverage.cmake")
+
+# A line of a file or an argument of a command is an item of a CMake list here, so the characters that a list gives meaning to are
+# written as text that it does not, and written back in a message: CMake reads \; as a ; within an item, and splits no list inside
+# [ ]. A path is held in a variable of its own, never in a list.
+function(encode text out)
+    string(REPLACE "\\" "<backslash>" text "${text}")
+    string(REPLACE ";" "<semicolon>" text "${text}")
+    string(REPLACE "[" "<lbracket>" text "${text}")
+    string(REPLACE "]" "<rbracket>" text "${text}")
+    set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+function(decode text out)
+    string(REPLACE "<rbracket>" "]" text "${text}")
+    string(REPLACE "<lbracket>" "[" text "${text}")
+    string(REPLACE "<semicolon>" ";" text "${text}")
+    string(REPLACE "<backslash>" "\\" text "${text}")
+    set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
+# lines(<text> <out>): the lines of <text>, each encoded, as a list, in which a line that is empty is an empty item.
+function(lines text out)
+    encode("${text}" text)
+    string(REPLACE "\n" ";" text "${text}")
+    set(${out} "${text}" PARENT_SCOPE)
+endfunction()
 
 # ── the parameters ───────────────────────────────────────────────────────────
 set(problems "")
@@ -80,19 +109,25 @@ if(DEFINED MIN_EXECUTABLES AND NOT "${MIN_EXECUTABLES}" MATCHES "^[1-9][0-9]*$")
     string(APPEND problems "MIN_EXECUTABLES is '${MIN_EXECUTABLES}', not a count of at least one: give one, or leave it out and "
                            "the link side is not read\n")
 endif()
-set(from_dirs "")
+# UNITS_FROM is a list, whose [ and ] are a path's: the k-th directory is from_dir_<k>, of from_count.
+set(from_count 0)
 if(DEFINED UNITS_FROM)
     if("${UNITS_FROM}" STREQUAL "")
         string(APPEND problems "UNITS_FROM is empty: name a directory, or leave it out\n")
     else()
-        foreach(entry IN LISTS UNITS_FROM)
+        string(REPLACE "[" "<lbracket>" entries "${UNITS_FROM}")
+        string(REPLACE "]" "<rbracket>" entries "${entries}")
+        foreach(entry IN LISTS entries)
+            string(REPLACE "<lbracket>" "[" entry "${entry}")
+            string(REPLACE "<rbracket>" "]" entry "${entry}")
             if("${entry}" STREQUAL "")
                 string(APPEND problems "UNITS_FROM '${UNITS_FROM}' has an empty entry\n")
             elseif(NOT IS_ABSOLUTE "${entry}")
                 string(APPEND problems "UNITS_FROM names '${entry}', which is not an absolute path\n")
             else()
-                get_filename_component(dir "${entry}" ABSOLUTE)
-                list(APPEND from_dirs "${dir}")
+                get_filename_component(from_dir_${from_count} "${entry}" ABSOLUTE)
+                set(from_units_${from_count} 0)
+                math(EXPR from_count "${from_count} + 1")
             endif()
         endforeach()
     endif()
@@ -110,24 +145,22 @@ if("${want_compile}" STREQUAL "" OR "${want_link}" STREQUAL "")
                         "option, so a tree would pass that carries nothing: that is not build-tools' module")
 endif()
 
-# arguments_of(<out> <command>): the arguments of <command> as a POSIX shell splits it: white space outside quotes, spaces, tabs and
-# line breaks, separates them, quotes group, and a backslash escapes the next character. Each ; [ and ] is written <semicolon>,
-# <lbracket> and <rbracket> first, so that the list keeps every argument whole; no option that this check looks for holds one.
-function(arguments_of out command)
+# arguments_of(<command> <out>): the arguments of <command> as CMake splits a command line, each encoded. Each ; [ and ] is encoded
+# before the split, in which none of them takes part, and each \ after it: a \ in <command> escapes the character after it, and
+# one that the split leaves is a character of an argument, which before the ; between two items would escape it.
+function(arguments_of command out)
     string(REPLACE ";" "<semicolon>" command "${command}")
     string(REPLACE "[" "<lbracket>" command "${command}")
     string(REPLACE "]" "<rbracket>" command "${command}")
     separate_arguments(arguments UNIX_COMMAND "${command}")
+    string(REPLACE "\\" "<backslash>" arguments "${arguments}")
     set(${out} "${arguments}" PARENT_SCOPE)
 endfunction()
 
-# shown(<out> <arguments>): <arguments>, a list that arguments_of gave, as text for a report: joined with commas, and each ; [ and ]
-# written as itself again.
-function(shown out arguments)
+# shown(<arguments> <out>): <arguments>, a list that arguments_of gave, as text for a report, joined with commas.
+function(shown arguments out)
     list(JOIN arguments ", " text)
-    string(REPLACE "<semicolon>" ";" text "${text}")
-    string(REPLACE "<lbracket>" "[" text "${text}")
-    string(REPLACE "<rbracket>" "]" text "${text}")
+    decode("${text}" text)
     set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
@@ -153,7 +186,7 @@ function(check_arguments name arguments)
         set(uninstrumented TRUE PARENT_SCOPE)
     endif()
     if(NOT off STREQUAL "")
-        shown(text "${off}")
+        shown("${off}" text)
         string(APPEND problems "  ${name}: has ${text}\n")
         set(uninstrumented TRUE PARENT_SCOPE)
     endif()
@@ -176,7 +209,7 @@ function(check_arguments name arguments)
             endif()
         endforeach()
         if(NOT undoing STREQUAL "")
-            shown(text "${undoing}")
+            shown("${undoing}" text)
             string(APPEND problems "  ${name}: has ${text} after ${option}, undoing it\n")
             set(uninstrumented TRUE PARENT_SCOPE)
         endif()
@@ -189,11 +222,6 @@ set(db_file "${build_dir}/compile_commands.json")
 set(db_read FALSE)
 set(units 0)
 set(uninstrumented FALSE)
-set(index 0)
-foreach(dir IN LISTS from_dirs)
-    set(from_${index} 0)
-    math(EXPR index "${index} + 1")
-endforeach()
 if(NOT EXISTS "${db_file}")
     string(APPEND problems "  ${db_file} does not exist: configure the tree with CMAKE_EXPORT_COMPILE_COMMANDS=ON first, or name "
                            "the right tree in BUILD_DIR\n")
@@ -209,30 +237,62 @@ else()
     endif()
 endif()
 if(units GREATER 0)
+    # The i-th entry is entry_<i>. string(JSON GET) parses the whole database for each entry that it gives, so that reading every
+    # entry with it takes a time that grows with the square of their number. The text inside the array's brackets is split instead
+    # where CMake ends one entry and begins the next, "}," at the end of a line and "{" at the start of the next, and each piece is
+    # parsed alone. The split is taken only when it gives as many pieces as the array has entries and each parses as an object; any
+    # other database is read an entry at a time. A piece that held two entries would parse as the first alone, so a count that
+    # matches only because an entry was split in two is caught by the half that does not parse.
+    string(STRIP "${db}" text)
+    string(LENGTH "${text}" length)
+    math(EXPR length "${length} - 2")
+    string(SUBSTRING "${text}" 1 ${length} text)
+    string(STRIP "${text}" text)
+    encode("${text}" text)
+    string(REPLACE "},\n{" "};{" pieces "${text}")
+    list(LENGTH pieces count)
+    set(split FALSE)
+    if(count EQUAL units)
+        set(split TRUE)
+        set(i 0)
+        foreach(piece IN LISTS pieces)
+            decode("${piece}" entry_${i})
+            string(JSON type ERROR_VARIABLE error TYPE "${entry_${i}}")
+            if(NOT type STREQUAL "OBJECT")
+                set(split FALSE)
+                break()
+            endif()
+            math(EXPR i "${i} + 1")
+        endforeach()
+    endif()
     math(EXPR last "${units} - 1")
+    if(NOT split)
+        foreach(i RANGE ${last})
+            string(JSON entry_${i} GET "${db}" ${i})
+        endforeach()
+    endif()
     foreach(i RANGE ${last})
-        string(JSON entry GET "${db}" ${i})
-        string(JSON file ERROR_VARIABLE no_file GET "${entry}" file)
-        string(JSON command ERROR_VARIABLE no_command GET "${entry}" command)
+        string(JSON file ERROR_VARIABLE no_file GET "${entry_${i}}" file)
+        string(JSON command ERROR_VARIABLE no_command GET "${entry_${i}}" command)
         if(no_file)
             string(APPEND problems "  compile: entry ${i}: no \"file\", which CMake writes for every unit: configure the tree "
                                    "again\n")
             continue()
         endif()
-        set(index 0)
-        foreach(dir IN LISTS from_dirs)
-            cmake_path(IS_PREFIX dir "${file}" NORMALIZE below)
+        set(k 0)
+        while(k LESS from_count)
+            cmake_path(IS_PREFIX from_dir_${k} "${file}" NORMALIZE below)
             if(below)
-                math(EXPR from_${index} "${from_${index}} + 1")
+                math(EXPR from_units_${k} "${from_units_${k}} + 1")
             endif()
-            math(EXPR index "${index} + 1")
-        endforeach()
+            math(EXPR k "${k} + 1")
+        endwhile()
         if(no_command)
             string(APPEND problems "  compile: ${file}: no \"command\", which CMake writes for every unit, and this check reads "
                                    "no other form: configure the tree again\n")
             continue()
         endif()
-        arguments_of(arguments "${command}")
+        arguments_of("${command}" arguments)
         check_arguments("compile: ${file}" "${arguments}" ${want_compile})
     endforeach()
 endif()
@@ -240,17 +300,17 @@ if(db_read AND units LESS MIN_UNITS)
     string(APPEND problems "  scanned only ${units} compile units in ${db_file}, want at least ${MIN_UNITS} (MIN_UNITS): configure "
                            "the whole tree, or name the right tree in BUILD_DIR\n")
 endif()
-set(index 0)
-foreach(dir IN LISTS from_dirs)
-    if(NOT EXISTS "${dir}")
-        string(APPEND problems "  UNITS_FROM ${dir}: it does not exist: correct the path, or configure the tree first where it "
-                               "fetches the sources there\n")
-    elseif(db_read AND from_${index} EQUAL 0)
-        string(APPEND problems "  UNITS_FROM ${dir}: it holds no unit of ${db_file}: the tree compiles none of its sources, or "
-                               "names them by another path\n")
+set(k 0)
+while(k LESS from_count)
+    if(NOT EXISTS "${from_dir_${k}}")
+        string(APPEND problems "  UNITS_FROM ${from_dir_${k}}: it does not exist: correct the path, or configure the tree first "
+                               "where it fetches the sources there\n")
+    elseif(db_read AND from_units_${k} EQUAL 0)
+        string(APPEND problems "  UNITS_FROM ${from_dir_${k}}: it holds no unit of ${db_file}: the tree compiles none of its "
+                               "sources, or names them by another path\n")
     endif()
-    math(EXPR index "${index} + 1")
-endforeach()
+    math(EXPR k "${k} + 1")
+endwhile()
 
 # ── the link side ────────────────────────────────────────────────────────────
 set(link_lines 0)
@@ -259,21 +319,53 @@ if(DEFINED MIN_EXECUTABLES)
     if(NOT EXISTS "${dirs_file}")
         string(APPEND problems "  ${dirs_file} does not exist: configure the tree first, or name the right tree in BUILD_DIR\n")
     else()
-        file(STRINGS "${dirs_file}" target_dirs)
-        foreach(dir IN LISTS target_dirs)
+        # Read whole and split at its line breaks: file(STRINGS) would end a line at a byte that is not ASCII, as in José.
+        file(READ "${dirs_file}" listed)
+        lines("${listed}" listed)
+        set(targets 0)
+        set(present 0)
+        foreach(target_line IN LISTS listed)
+            if(target_line STREQUAL "")
+                continue()
+            endif()
+            decode("${target_line}" dir)
+            math(EXPR targets "${targets} + 1")
+            if(targets EQUAL 1)
+                set(first_dir "${dir}")
+            endif()
+            if(NOT IS_DIRECTORY "${dir}")
+                continue()
+            endif()
+            math(EXPR present "${present} + 1")
             if(NOT EXISTS "${dir}/link.txt")
                 continue()
             endif()
-            file(READ "${dir}/link.txt" command)
-            arguments_of(arguments "${command}")
-            if(NOT "-o" IN_LIST arguments)
-                continue()
-            endif()
-            math(EXPR link_lines "${link_lines} + 1")
+            file(READ "${dir}/link.txt" script)
+            lines("${script}" commands)
             file(RELATIVE_PATH link_file "${build_dir}" "${dir}/link.txt")
-            check_arguments("link: ${link_file}" "${arguments}" ${want_link})
+            set(links FALSE)
+            set(number 0)
+            foreach(command_line IN LISTS commands)
+                math(EXPR number "${number} + 1")
+                decode("${command_line}" command)
+                arguments_of("${command}" arguments)
+                if(NOT "-o" IN_LIST arguments)
+                    continue()
+                endif()
+                set(links TRUE)
+                check_arguments("link: ${link_file}:${number}" "${arguments}" ${want_link})
+            endforeach()
+            if(links)
+                math(EXPR link_lines "${link_lines} + 1")
+            endif()
         endforeach()
-        if(link_lines LESS MIN_EXECUTABLES)
+        # CMake lists directories that it does not make, as edit_cache's, so one that is not there is passed over; a list none of
+        # whose directories is there was written where the tree was configured, at another path.
+        if(targets GREATER 0 AND present EQUAL 0)
+            string(APPEND problems "  none of the ${targets} directories that ${dirs_file} lists exists, as ${first_dir}: the tree "
+                                   "was configured at another path, as in a container, or moved since: configure it again where "
+                                   "it is, or read it at the path where it was configured\n")
+        elseif(link_lines LESS MIN_EXECUTABLES)
             string(APPEND problems "  scanned only ${link_lines} link lines, in the link.txt of the targets that ${dirs_file} "
                                    "lists, want at least ${MIN_EXECUTABLES} (MIN_EXECUTABLES): configure the whole tree with the "
                                    "Makefiles generator, or name the right tree in BUILD_DIR; a tree of a generator that writes no "
@@ -312,11 +404,11 @@ if(DEFINED MIN_EXECUTABLES)
     string(APPEND status ", ${link_lines} link lines carry ${link_text},")
 endif()
 string(APPEND status " and none has -fno-sanitize= or an argument that undoes one of them")
-set(index 0)
-foreach(dir IN LISTS from_dirs)
-    string(APPEND status "; ${from_${index}} of the units are below ${dir}")
-    math(EXPR index "${index} + 1")
-endforeach()
+set(k 0)
+while(k LESS from_count)
+    string(APPEND status "; ${from_units_${k}} of the units are below ${from_dir_${k}}")
+    math(EXPR k "${k} + 1")
+endwhile()
 if(NOT DEFINED MIN_EXECUTABLES)
     string(APPEND status "; the link side was not read, for MIN_EXECUTABLES is not given")
 endif()
