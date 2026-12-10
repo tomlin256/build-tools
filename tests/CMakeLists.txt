@@ -161,3 +161,11 @@ add_test(NAME test_sanitizer_coverage
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_coverage
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sanitizer_coverage_fixtures.cmake)
+
+# modules/build_tools_platform.cmake: the platform of a host and the problem with a tree's name over a table, the refusal of each
+# call that its functions cannot use, and the guard over trees of this host, each in a cmake -P script that the test writes.
+add_test(NAME test_platform
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/platform
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_platform.cmake)
