@@ -1,6 +1,6 @@
 # Checks of a project's own files: one copy, in build-tools
 
-**Status: Approved (2026-12-09).**
+**Status: Done (2026-12-10).**
 
 Closes [build-tools#6](https://github.com/tomlin256/build-tools/issues/6).
 
@@ -316,3 +316,22 @@ What could go wrong:
   what a project changes at the pin move. The full ctest passed on the Mac and in `ubuntu-dev` before the tag, 18 of 18,
   and the CI run dispatched on the tag passed on both runners
   ([run 48635288696](https://github.com/tomlin256/build-tools/actions/runs/48635288696)).
+- **Step 7** (flywheel-dag `31fe87b`,
+  [flywheel-dag#93](https://github.com/tomlin256/flywheel-dag/issues/93)). The copy is v0.2.0 and the five tests run its
+  checks with Step 7's values; the five scripts, `tests/claude_md_budget/` and its six tests are gone. The full ctest
+  passes on the Mac (relwithdebinfo with the clang-tidy gate 147 of 147, asan 98 of 98, tsan 97 of 97) and in
+  `ubuntu-dev` (relwithdebinfo with the gate 147 of 147, the benchmark's invariants equal, asan 99 of 99, tsan 97 of 97).
+  A scratch copy whose `ci.yml` ignores `CLAUDE.md` fails `test_ci_paths`; without `READS` it passes, the checks reading
+  18 files in place of 20, so `READS` is what keeps the two files read. No check refused a file of flywheel-dag, and its
+  `CLAUDE.md` needed no edit.
+- **Step 8** (cryptocogs `748ce52`, [cryptocogs#111](https://github.com/tomlin256/cryptocogs/issues/111)). The copy is
+  v0.2.0 and the five tests run its checks with Step 8's values; the six files and `test_claude_md_budget_fixtures` are
+  gone. The full ctest passes on the Mac (release and debug 819 of 819, asan 822 of 822, tsan 821 of 821) and in
+  `ubuntu-dev` (release 819 of 819, asan 822 of 822, tsan 821 of 821, clang-tidy as its workflow runs it 120 of 120). A
+  scratch copy whose workflows ignore `CMakePresets.json` fails `test_ci_paths`, on the build-input rule alone when no
+  script of `CHECK_DIRS` names the file. `CLAUDE.md` is 20940 of its 21000 bytes. D1's example was inexact: the script
+  that names cryptocogs' `CMakePresets.json` is its `check_clang_tidy_workflow.cmake`, not `check_presets`, which reads
+  it through a parameter; under v0.2.0 the file is a build input as well, so it stayed protected either way.
+- Found on the way and opened: flywheel-dag#94 (its README gives build-tools a check that is its own) and cryptocogs#112
+  (comments of its CMake files cite closed issues and plans).
+- **Step 9.** build-tools#6 is closed with a comment that names the release and the two commits.
