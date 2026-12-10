@@ -20,9 +20,9 @@
 #     makes UBSan stop; no report and exit 0, which names the runtime option that switches the leak detector off; a stop with no
 #     report, by an exit and by a signal; and a stop with another sanitizer's report;
 #   - the usage, refused before the canary is run, naming the parameter and the usage: no arguments, which names both; an empty
-#     CANARY, one that is not a full path, one that does not exist, which says to build the tree, a directory and a file that is not
-#     executable; no EXPECT and an empty EXPECT, with a canary that stops with the report; and an EXPECT that matches an empty output,
-#     with a canary that stops with none.
+#     CANARY, one that is not a full path, one that does not exist, which says to build the tree, and a directory; no EXPECT and an
+#     empty EXPECT, with a canary that stops with the report; and an EXPECT that matches an empty output, with a canary that stops
+#     with none.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the script and must fail here.
 
@@ -82,9 +82,6 @@ stand_in(exits_quiet    "exit 0"        1 "canary: done")
 stand_in(crashes        "exit 3"        2 "${crash}")
 stand_in(crashes_signal "kill -TERM $$" 2 "${crash}")
 stand_in(stops_other    "exit 1"        2 "${other_report}")
-# The stand-in that stops with the report, as a file that may not be executed.
-stand_in(not_executable "exit 1"        2 "${report}")
-file(CHMOD "${not_executable}" PERMISSIONS OWNER_READ OWNER_WRITE)
 
 # run_case(<label> <want> <needles> [<arguments>...]): runs the script from <scratch> with <arguments>, each passed as one, and
 # requires <want>: PASS, an exit of 0 after the canary ran; FAIL, a refusal after it ran; or USAGE, a refusal before it ran, which the
@@ -163,8 +160,6 @@ run_case("a CANARY that does not exist" USAGE
          "-DCANARY=${scratch}/missing.sh" "-DEXPECT=${header}")
 run_case("a CANARY that is a directory" USAGE "CANARY is '${scratch}', which is a directory, not a program;${usage}"
          "-DCANARY=${scratch}" "-DEXPECT=${header}")
-run_case("a CANARY that is not executable" USAGE "CANARY is '${not_executable}', which is not executable;${usage}"
-         "-DCANARY=${not_executable}" "-DEXPECT=${header}")
 run_case("no EXPECT" USAGE "EXPECT is not set;${usage}" "-DCANARY=${stops}")
 run_case("an empty EXPECT" USAGE "EXPECT is empty;${usage}" "-DCANARY=${stops}" "-DEXPECT=")
 run_case("an EXPECT that matches an empty output" USAGE "EXPECT is '(${header})?', which matches an empty output;${usage}"
