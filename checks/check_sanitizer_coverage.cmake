@@ -26,12 +26,17 @@
 #     "file" is named by its index, counted from 0. A link line cannot see a unit: a static library has none, and a program that
 #     links one carries the link options whether or not its units were compiled with the compile options.
 #   - The link side, read only when MIN_EXECUTABLES is given: the link.txt that the Makefiles generator writes for each target that
-#     CMakeFiles/TargetDirectories.txt lists, so that a directory left behind by a target that is gone is not read. Each line of a
+#     CMakeFiles/TargetDirectories.txt lists, so that a directory left behind by a target that is gone is not read. Every directory
+#     that it lists, there or not, must be below BUILD_DIR, the two compared by real path, with each link resolved as far down a
+#     path as it is there, so that a link in either is no false refusal. One that is not below it was listed where the tree was
+#     configured, at another path, as a copy of a tree lists the directories of the tree that it was copied from, which may still
+#     be there: the tree is refused, naming one, with no floor on its link lines, and no directory outside BUILD_DIR is read. One
+#     below BUILD_DIR that is not there, as edit_cache's, which CMake lists and does not make, is passed over. Each line of a
 #     link.txt is a command of its own, as cmake -E cmake_link_script runs it. A link.txt is a link line, of a program or a shared
 #     library, when one of its commands has a -o argument, and each such command must carry every link option of the mode and no
-#     -fno-sanitize=, and is named by its line; its other commands are passed over, and so is a link.txt with none, as a static
-#     library's ar and ranlib. The Ninja generator writes no link.txt, so a Ninja tree is read without MIN_EXECUTABLES, on its
-#     compile side alone.
+#     -fno-sanitize=, and is named by its path below BUILD_DIR and its line; its other commands are passed over, and so is a
+#     link.txt with none, as a static library's ar and ranlib. The Ninja generator writes no link.txt, so a Ninja tree is read
+#     without MIN_EXECUTABLES, on its compile side alone.
 #
 # A command is split into its arguments as CMake splits one, with separate_arguments(UNIX_COMMAND), which is how cmake -E
 # cmake_link_script splits each line of a link.txt too: white space outside quotes, a run of spaces, a tab or a line break,
@@ -46,11 +51,11 @@
 # the scan is seen to reach them.
 #
 # Every problem is reported in one run, each naming its unit, its link.txt or its directory, and then the check fails. What it
-# cannot read, a database that is not there or not in CMake's layout, a list of targets that is not there, or none of whose
-# directories exists, as in a tree configured at another path, or fewer units or link lines than a floor, is reported with what to
-# do; the advice on giving the options follows only a unit or a link line that lacks them, has -fno-sanitize= or undoes one. A pass
-# says how many units and link lines it read, or that it did not read the link side. A parameter that is missing or wrong is
-# refused, each one named, with the usage.
+# cannot read, a database that is not there or not in CMake's layout, a list of targets that is not there, or that lists a
+# directory outside BUILD_DIR, as a tree configured at another path does, or fewer units or link lines than a floor, is reported
+# with what to do; the advice on giving the options follows only a unit or a link line that lacks them, has -fno-sanitize= or
+# undoes one. A pass says how many units and link lines it read, or that it did not read the link side. A parameter that is
+# missing or wrong is refused, each one named, with the usage.
 #
 # BUILD_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a sanitizer tree's place
 # and must fail here.
@@ -83,6 +88,32 @@ function(lines text out)
     encode("${text}" text)
     string(REPLACE "\n" ";" text "${text}")
     set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
+# real_path(<path> <out>): <path> with each link in it resolved, as file(REAL_PATH) resolves a path, as far down it as it is there;
+# the rest, below the deepest directory of it that is there, is kept as it is written. A path that is not absolute is kept whole.
+function(real_path path out)
+    set(rest "")
+    if(IS_ABSOLUTE "${path}")
+        cmake_path(GET path PARENT_PATH parent)
+        while(NOT EXISTS "${path}" AND NOT "${parent}" STREQUAL "${path}")
+            cmake_path(GET path FILENAME name)
+            if("${rest}" STREQUAL "")
+                set(rest "${name}")
+            else()
+                set(rest "${name}/${rest}")
+            endif()
+            set(path "${parent}")
+            cmake_path(GET path PARENT_PATH parent)
+        endwhile()
+        if(EXISTS "${path}")
+            file(REAL_PATH "${path}" path)
+        endif()
+    endif()
+    if(NOT "${rest}" STREQUAL "")
+        cmake_path(APPEND path "${rest}")
+    endif()
+    set(${out} "${path}" PARENT_SCOPE)
 endfunction()
 
 # ── the parameters ───────────────────────────────────────────────────────────
@@ -322,27 +353,31 @@ if(DEFINED MIN_EXECUTABLES)
         # Read whole and split at its line breaks: file(STRINGS) would end a line at a byte that is not ASCII, as in José.
         file(READ "${dirs_file}" listed)
         lines("${listed}" listed)
-        set(targets 0)
-        set(present 0)
+        # A directory is read only when its real path is below BUILD_DIR's: one that is not was listed where the tree was
+        # configured, and in a copy of a tree, it is the directory of the tree that it was copied from, whose link.txt would be read
+        # in the copy's place. CMake lists directories that it does not make, as edit_cache's, so that one below BUILD_DIR that is
+        # not there has no link.txt and is passed over. The first directory that is not below BUILD_DIR is outside.
+        file(REAL_PATH "${build_dir}" real_build)
+        set(outside "")
         foreach(target_line IN LISTS listed)
             if(target_line STREQUAL "")
                 continue()
             endif()
             decode("${target_line}" dir)
-            math(EXPR targets "${targets} + 1")
-            if(targets EQUAL 1)
-                set(first_dir "${dir}")
-            endif()
-            if(NOT IS_DIRECTORY "${dir}")
+            real_path("${dir}" real_dir)
+            cmake_path(IS_PREFIX real_build "${real_dir}" NORMALIZE below)
+            if(NOT below)
+                if("${outside}" STREQUAL "")
+                    set(outside "${dir}")
+                endif()
                 continue()
             endif()
-            math(EXPR present "${present} + 1")
-            if(NOT EXISTS "${dir}/link.txt")
+            if(NOT EXISTS "${real_dir}/link.txt")
                 continue()
             endif()
-            file(READ "${dir}/link.txt" script)
+            file(READ "${real_dir}/link.txt" script)
             lines("${script}" commands)
-            file(RELATIVE_PATH link_file "${build_dir}" "${dir}/link.txt")
+            file(RELATIVE_PATH link_file "${real_build}" "${real_dir}/link.txt")
             set(links FALSE)
             set(number 0)
             foreach(command_line IN LISTS commands)
@@ -359,12 +394,11 @@ if(DEFINED MIN_EXECUTABLES)
                 math(EXPR link_lines "${link_lines} + 1")
             endif()
         endforeach()
-        # CMake lists directories that it does not make, as edit_cache's, so one that is not there is passed over; a list none of
-        # whose directories is there was written where the tree was configured, at another path.
-        if(targets GREATER 0 AND present EQUAL 0)
-            string(APPEND problems "  none of the ${targets} directories that ${dirs_file} lists exists, as ${first_dir}: the tree "
-                                   "was configured at another path, as in a container, or moved since: configure it again where "
-                                   "it is, or read it at the path where it was configured\n")
+        # A tree that lists a directory outside it has no count of link lines to hold to the floor.
+        if(NOT "${outside}" STREQUAL "")
+            string(APPEND problems "  ${dirs_file} lists ${outside}, which is not below ${build_dir}: the tree was configured at "
+                                   "another path, as in a container, or moved or copied since: configure it again where it is, or "
+                                   "read it at the path where it was configured\n")
         elseif(link_lines LESS MIN_EXECUTABLES)
             string(APPEND problems "  scanned only ${link_lines} link lines, in the link.txt of the targets that ${dirs_file} "
                                    "lists, want at least ${MIN_EXECUTABLES} (MIN_EXECUTABLES): configure the whole tree with the "
