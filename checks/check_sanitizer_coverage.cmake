@@ -13,8 +13,13 @@
 #
 # MODE is asan or tsan. Its options are what build_tools_get_sanitizer_flags gives it, in modules/build_tools_sanitizers.cmake of
 # the copy of build-tools that holds this script, so that one table says what a mode means; a module that gives the mode no compile
-# option or no link option is refused, since a tree that carries nothing would pass. It reads two sides of BUILD_DIR, each of which
-# sees what the other cannot:
+# option or no link option is refused, since a tree that carries nothing would pass.
+#
+# A tree's files name the paths where it was configured, so that a copy of a tree lists the target directories of the tree that it
+# was copied from. BUILD_DIR is read only where the tree was configured, the directory that its CMakeCache.txt names in
+# CMAKE_CACHEFILE_DIR, the two compared by real path, so that a link in either is no false refusal: a tree configured at another
+# path, as in a container, or moved or copied since, is refused with neither side read, and so is one whose CMakeCache.txt is not
+# there or names no such directory. It reads two sides of BUILD_DIR, each of which sees what the other cannot:
 #
 #   - The compile side: compile_commands.json, whose units are those of every target, a static library's and a fetched
 #     dependency's included. Each entry must have a "file" and a "command", and the command must carry every compile option of the
@@ -26,17 +31,15 @@
 #     "file" is named by its index, counted from 0. A link line cannot see a unit: a static library has none, and a program that
 #     links one carries the link options whether or not its units were compiled with the compile options.
 #   - The link side, read only when MIN_EXECUTABLES is given: the link.txt that the Makefiles generator writes for each target that
-#     CMakeFiles/TargetDirectories.txt lists, so that a directory left behind by a target that is gone is not read. Every directory
-#     that it lists, there or not, must be below BUILD_DIR, the two compared by real path, with each link resolved as far down a
-#     path as it is there, so that a link in either is no false refusal. One that is not below it was listed where the tree was
-#     configured, at another path, as a copy of a tree lists the directories of the tree that it was copied from, which may still
-#     be there: the tree is refused, naming one, with no floor on its link lines, and no directory outside BUILD_DIR is read. One
-#     below BUILD_DIR that is not there, as edit_cache's, which CMake lists and does not make, is passed over. Each line of a
-#     link.txt is a command of its own, as cmake -E cmake_link_script runs it. A link.txt is a link line, of a program or a shared
-#     library, when one of its commands has a -o argument, and each such command must carry every link option of the mode and no
-#     -fno-sanitize=, and is named by its path below BUILD_DIR and its line; its other commands are passed over, and so is a
-#     link.txt with none, as a static library's ar and ranlib. The Ninja generator writes no link.txt, so a Ninja tree is read
-#     without MIN_EXECUTABLES, on its compile side alone.
+#     CMakeFiles/TargetDirectories.txt lists, so that a directory left behind by a target that is gone is not read. A directory
+#     that it lists is the tree's own wherever it is, inside BUILD_DIR or not, as a fetched dependency's below a
+#     FETCHCONTENT_BASE_DIR outside it, since the tree is where it was configured; one that is not there, as edit_cache's, which
+#     CMake lists and does not make, is passed over. Each line of a link.txt is a command of its own, as cmake -E
+#     cmake_link_script runs it. A link.txt is a link line, of a program or a shared library, when one of its commands has a -o
+#     argument, and each such command must carry every link option of the mode and no -fno-sanitize=, and is named by its line
+#     and by its path below BUILD_DIR, or its whole path outside it; its other commands are passed over, and so is a link.txt with
+#     none, as a static library's ar and ranlib. The Ninja generator writes no link.txt, so a Ninja tree is read without
+#     MIN_EXECUTABLES, on its compile side alone.
 #
 # A command is split into its arguments as CMake splits one, with separate_arguments(UNIX_COMMAND), which is how cmake -E
 # cmake_link_script splits each line of a link.txt too: white space outside quotes, a run of spaces, a tab or a line break,
@@ -50,12 +53,13 @@
 # absolute path, as the sources of the dependencies that a project fetches: each must exist and hold a unit of the database, so that
 # the scan is seen to reach them.
 #
-# Every problem is reported in one run, each naming its unit, its link.txt or its directory, and then the check fails. What it
-# cannot read, a database that is not there or not in CMake's layout, a list of targets that is not there, or that lists a
-# directory outside BUILD_DIR, as a tree configured at another path does, or fewer units or link lines than a floor, is reported
-# with what to do; the advice on giving the options follows only a unit or a link line that lacks them, has -fno-sanitize= or
-# undoes one. A pass says how many units and link lines it read, or that it did not read the link side. A parameter that is
-# missing or wrong is refused, each one named, with the usage.
+# Every problem is reported in one run, each naming its unit, its link.txt or its directory, and then the check fails; a tree that
+# is not where it was configured, or whose cache does not say where that was, is refused alone. What it cannot read, a
+# CMakeCache.txt that is not there or names no CMAKE_CACHEFILE_DIR, a tree configured at another path, a database that is not
+# there or not in CMake's layout, a list of targets that is not there, or fewer units or link lines than a floor, is reported with
+# what to do; the advice on giving the options follows only a unit or a link line that lacks them, has -fno-sanitize= or undoes
+# one. A pass says how many units and link lines it read, or that it did not read the link side. A parameter that is missing or
+# wrong is refused, each one named, with the usage.
 #
 # BUILD_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a sanitizer tree's place
 # and must fail here.
@@ -88,32 +92,6 @@ function(lines text out)
     encode("${text}" text)
     string(REPLACE "\n" ";" text "${text}")
     set(${out} "${text}" PARENT_SCOPE)
-endfunction()
-
-# real_path(<path> <out>): <path> with each link in it resolved, as file(REAL_PATH) resolves a path, as far down it as it is there;
-# the rest, below the deepest directory of it that is there, is kept as it is written. A path that is not absolute is kept whole.
-function(real_path path out)
-    set(rest "")
-    if(IS_ABSOLUTE "${path}")
-        cmake_path(GET path PARENT_PATH parent)
-        while(NOT EXISTS "${path}" AND NOT "${parent}" STREQUAL "${path}")
-            cmake_path(GET path FILENAME name)
-            if("${rest}" STREQUAL "")
-                set(rest "${name}")
-            else()
-                set(rest "${name}/${rest}")
-            endif()
-            set(path "${parent}")
-            cmake_path(GET path PARENT_PATH parent)
-        endwhile()
-        if(EXISTS "${path}")
-            file(REAL_PATH "${path}" path)
-        endif()
-    endif()
-    if(NOT "${rest}" STREQUAL "")
-        cmake_path(APPEND path "${rest}")
-    endif()
-    set(${out} "${path}" PARENT_SCOPE)
 endfunction()
 
 # ── the parameters ───────────────────────────────────────────────────────────
@@ -174,6 +152,38 @@ build_tools_get_sanitizer_flags(want_compile want_link "${MODE}" OPTION_NAME MOD
 if("${want_compile}" STREQUAL "" OR "${want_link}" STREQUAL "")
     message(FATAL_ERROR "build_tools_get_sanitizer_flags in ${module} gives the mode '${MODE}' no compile option or no link "
                         "option, so a tree would pass that carries nothing: that is not build-tools' module")
+endif()
+
+# ── where the tree was configured ────────────────────────────────────────────
+# CMakeCache.txt names the directory where CMake configured the tree in CMAKE_CACHEFILE_DIR, which CMake itself checks against the
+# directory that it runs in. A tree's files name paths there, so that a tree configured anywhere else is refused here, with neither
+# side read: a copy of a tree lists the target directories of the tree that it was copied from, whose link.txt would be read in
+# its place. The two directories are compared by real path, so that a link in either is no false refusal.
+file(REAL_PATH "${build_dir}" real_build)
+set(cache_file "${build_dir}/CMakeCache.txt")
+set(unread "")
+if(NOT EXISTS "${cache_file}")
+    set(unread "${cache_file} does not exist: configure the tree first, or name the right tree in BUILD_DIR")
+else()
+    file(READ "${cache_file}" cache)
+    if(NOT cache MATCHES "(^|\n)CMAKE_CACHEFILE_DIR:INTERNAL=([^\r\n]+)")
+        string(CONCAT unread "${cache_file} names no CMAKE_CACHEFILE_DIR, the directory where the tree was configured, which "
+                             "CMake writes in every cache: configure the tree again")
+    else()
+        set(configured "${CMAKE_MATCH_2}")
+        set(real_configured "")
+        if(IS_DIRECTORY "${configured}")
+            file(REAL_PATH "${configured}" real_configured)
+        endif()
+        if(NOT "${real_configured}" STREQUAL "${real_build}")
+            string(CONCAT unread "${build_dir} was configured at ${configured}: the tree was configured at another path, as in a "
+                                 "container, or moved or copied since: configure it again where it is, or read it at the path "
+                                 "where it was configured")
+        endif()
+    endif()
+endif()
+if(NOT unread STREQUAL "")
+    message(FATAL_ERROR "sanitizer coverage of ${build_dir}, mode '${MODE}': 1 problem, having read neither side:\n  ${unread}\n")
 endif()
 
 # arguments_of(<command> <out>): the arguments of <command> as CMake splits a command line, each encoded. Each ; [ and ] is encoded
@@ -353,31 +363,26 @@ if(DEFINED MIN_EXECUTABLES)
         # Read whole and split at its line breaks: file(STRINGS) would end a line at a byte that is not ASCII, as in José.
         file(READ "${dirs_file}" listed)
         lines("${listed}" listed)
-        # A directory is read only when its real path is below BUILD_DIR's: one that is not was listed where the tree was
-        # configured, and in a copy of a tree, it is the directory of the tree that it was copied from, whose link.txt would be read
-        # in the copy's place. CMake lists directories that it does not make, as edit_cache's, so that one below BUILD_DIR that is
-        # not there has no link.txt and is passed over. The first directory that is not below BUILD_DIR is outside.
-        file(REAL_PATH "${build_dir}" real_build)
-        set(outside "")
+        # The tree is where it was configured, so a directory that it lists is its own wherever it is, as a fetched dependency's
+        # outside BUILD_DIR. CMake lists directories that it does not make, as edit_cache's, so that one that is not there has no
+        # link.txt and is passed over. A link.txt is named by its path below BUILD_DIR, by real path, or its whole path outside it.
         foreach(target_line IN LISTS listed)
             if(target_line STREQUAL "")
                 continue()
             endif()
             decode("${target_line}" dir)
-            real_path("${dir}" real_dir)
-            cmake_path(IS_PREFIX real_build "${real_dir}" NORMALIZE below)
-            if(NOT below)
-                if("${outside}" STREQUAL "")
-                    set(outside "${dir}")
-                endif()
+            if(NOT EXISTS "${dir}/link.txt")
                 continue()
             endif()
-            if(NOT EXISTS "${real_dir}/link.txt")
-                continue()
-            endif()
-            file(READ "${real_dir}/link.txt" script)
+            file(READ "${dir}/link.txt" script)
             lines("${script}" commands)
-            file(RELATIVE_PATH link_file "${real_build}" "${real_dir}/link.txt")
+            file(REAL_PATH "${dir}" real_dir)
+            cmake_path(IS_PREFIX real_build "${real_dir}" NORMALIZE below)
+            if(below)
+                file(RELATIVE_PATH link_file "${real_build}" "${real_dir}/link.txt")
+            else()
+                set(link_file "${dir}/link.txt")
+            endif()
             set(links FALSE)
             set(number 0)
             foreach(command_line IN LISTS commands)
@@ -394,12 +399,7 @@ if(DEFINED MIN_EXECUTABLES)
                 math(EXPR link_lines "${link_lines} + 1")
             endif()
         endforeach()
-        # A tree that lists a directory outside it has no count of link lines to hold to the floor.
-        if(NOT "${outside}" STREQUAL "")
-            string(APPEND problems "  ${dirs_file} lists ${outside}, which is not below ${build_dir}: the tree was configured at "
-                                   "another path, as in a container, or moved or copied since: configure it again where it is, or "
-                                   "read it at the path where it was configured\n")
-        elseif(link_lines LESS MIN_EXECUTABLES)
+        if(link_lines LESS MIN_EXECUTABLES)
             string(APPEND problems "  scanned only ${link_lines} link lines, in the link.txt of the targets that ${dirs_file} "
                                    "lists, want at least ${MIN_EXECUTABLES} (MIN_EXECUTABLES): configure the whole tree with the "
                                    "Makefiles generator, or name the right tree in BUILD_DIR; a tree of a generator that writes no "

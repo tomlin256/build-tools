@@ -15,16 +15,18 @@
 # between arguments; 5 of the units are below a dependency's directory. It has 30 link lines, one of them a link.txt of two
 # commands, a link and a strip, besides a static library's link.txt, an ar and a ranlib, a target with none, a directory that
 # TargetDirectories.txt lists and CMake does not make, as edit_cache's, and a link.txt of a target that is gone, which carries
-# nothing and which TargetDirectories.txt does not list. Some cases read a tree through a symbolic link, which they make beside
-# it. It needs no sanitizer, no compiler and no network.
+# nothing and which TargetDirectories.txt does not list. Its CMakeCache.txt names the directory where it is as the one where it was
+# configured. Some cases read a tree through a symbolic link, which they make beside it. It needs no sanitizer, no compiler and no
+# network.
 #
 # What it holds:
 #
 #   - accepts, saying what it read: the tree, whose stale link.txt is not read, whose archive and strip, which have no -o, are
 #     passed over, and whose edit_cache directory, which is not there, is passed over too; the tree with floors equal to its
-#     counts; the tree read through a BUILD_DIR that is a link to it, and a tree that lists its directories, edit_cache's among
-#     them, through a link to it; a unit and a link line with their options quoted; a -fno-sanitize= inside a quoted argument,
-#     and inside one whose spaces a backslash escapes; a unit whose options follow an argument that ends in a backslash; with no
+#     counts; the tree read through a BUILD_DIR that is a link to it, and a tree configured through a link to it, read where it
+#     is; a tree that lists a fetched dependency's directory outside it, as a FETCHCONTENT_BASE_DIR outside the tree puts it,
+#     whose link line is read; a unit and a link line with their options quoted; a -fno-sanitize= inside a quoted argument, and
+#     inside one whose spaces a backslash escapes; a unit whose options follow an argument that ends in a backslash; with no
 #     MIN_EXECUTABLES, a tree of the Ninja generator, which has no link.txt, and a tree whose link lines lack the options, each
 #     saying that the link side was not read; and UNITS_FROM directories that hold units, one written with a trailing slash, each
 #     counted;
@@ -36,16 +38,16 @@
 #     with part of one, with -fno-sanitize= after its options, as -fno-sanitize=vptr, and before them, after an argument that ends
 #     in a backslash, after a define that opens a bracket and after one that closes one, and with its options only inside a quoted
 #     argument; a link line without each link option, with -fno-sanitize=, also in a tree read through a link, named by its path
-#     below the tree, and with its option only inside a quoted argument; a link.txt whose second command links without the
-#     options, named by its line; an entry with no "command" and one with no "file"; one unit and one link line under the floors;
-#     no database and one that is not an array; a database all on one line and one whose split at CMake's line breaks would
-#     mislead, each read an entry at a time and refused for its one defect; no TargetDirectories.txt; one that lists directories
-#     outside BUILD_DIR, naming one, with no floor on the link lines: of a tree configured at another path, which are not there,
-#     and those of the tree that a copy was copied from, which are there, and whose link lines carry the options that the copy's
-#     lack; one that lists, besides its own, a directory outside BUILD_DIR, whose link line lacks the options and is not read;
-#     with MIN_EXECUTABLES a tree of the Ninja generator; a UNITS_FROM directory that holds no unit, one whose path is a prefix of
-#     a directory that holds units, and one that is not there; a tree with nine of these and of the above, every one named in one
-#     run.
+#     below the tree, and in a fetched dependency's directory outside the tree, named by its whole path, and with its option only
+#     inside a quoted argument; a link.txt whose second command links without the options, named by its line; an entry with no
+#     "command" and one with no "file"; one unit and one link line under the floors; no database and one that is not an array; a
+#     database all on one line and one whose split at CMake's line breaks would mislead, each read an entry at a time and refused
+#     for its one defect; no TargetDirectories.txt; with MIN_EXECUTABLES a tree of the Ninja generator; a UNITS_FROM directory
+#     that holds no unit, one whose path is a prefix of a directory that holds units, and one that is not there; a tree with nine
+#     of these and of the above, every one named in one run. Refused alone, with neither side read and no floor or advice after:
+#     no CMakeCache.txt, and one that names no CMAKE_CACHEFILE_DIR, each in a tree with a link line that lacks the options; a tree
+#     configured in a container, at a path that is not here; and a copy of a tree, whose cache names the tree that it was copied
+#     from, which is there, and which lists that tree's directories, whose link lines carry the options that the copy's lack.
 #     What the check cannot read, a floor and a UNITS_FROM are refused with what to do, and without the advice on the options,
 #     which a unit or link line without them gets;
 #   - the options come from the module beside the check: a stand-in module that gives the mode no compile option, or no link
@@ -121,6 +123,7 @@ endfunction()
 #                           -fno-sanitize=all. NO_LINK_FILES writes none, as the Ninja generator does.
 #   TargetDirectories.txt   the directories of the programs, of the library, of a target with no link.txt and of edit_cache, which
 #                           CMake lists and does not make, and not the stale one.
+#   CMakeCache.txt          as CMake writes it, with the tree's directory in CMAKE_CACHEFILE_DIR, among other entries.
 function(tree name)
     cmake_parse_arguments(PARSE_ARGV 1 arg "NO_COMMAND;NO_FILE;NO_LINK_FILES" "MODE;UNITS;LINKS;UNIT3;LINK2" "")
     set(mode asan)
@@ -204,14 +207,33 @@ function(tree name)
              "/usr/bin/c++ -O1 -g -fno-sanitize=all CMakeFiles/stale.dir/main.cpp.o -o bin/stale\n")
     endif()
     file(WRITE "${dir}/CMakeFiles/TargetDirectories.txt" "${listed}")
+    file(WRITE "${dir}/CMakeCache.txt"
+         "# This is the CMakeCache file.\n# For build in directory: ${dir}\n# KEY:TYPE=VALUE\n\n"
+         "//Path to a program.\nCMAKE_AR:FILEPATH=/usr/bin/ar\n\n"
+         "########################\n# INTERNAL cache entries\n########################\n\n"
+         "//This is the directory where this CMakeCache.txt was created\nCMAKE_CACHEFILE_DIR:INTERNAL=${dir}\n"
+         "//Major version of cmake used to create the current loaded cache\nCMAKE_CACHE_MAJOR_VERSION:INTERNAL=4\n")
     set(${name} "${dir}" PARENT_SCOPE)
 endfunction()
 
-# lists(<tree> <from> <to>): rewrites the TargetDirectories.txt of <tree> with each <from> in it written as <to>.
-function(lists tree from to)
-    file(READ "${tree}/CMakeFiles/TargetDirectories.txt" listed)
-    string(REPLACE "${from}" "${to}" listed "${listed}")
-    file(WRITE "${tree}/CMakeFiles/TargetDirectories.txt" "${listed}")
+# configured_at(<tree> <dir>): rewrites the CMakeCache.txt and TargetDirectories.txt of <tree> as CMake writes them where it
+# configures the tree at <dir>, as for a tree configured there and copied or moved to <tree> since.
+function(configured_at tree dir)
+    foreach(name IN ITEMS CMakeCache.txt CMakeFiles/TargetDirectories.txt)
+        file(READ "${tree}/${name}" text)
+        string(REPLACE "${tree}" "${dir}" text "${text}")
+        file(WRITE "${tree}/${name}" "${text}")
+    endforeach()
+endfunction()
+
+# fetched(<name> <options>): a target directory of a dependency that the tree <scratch>/<name> fetches, below <scratch>/deps, as
+# a FETCHCONTENT_BASE_DIR outside the tree puts it, with a link.txt that links a program with <options>, and lists it in the
+# tree's TargetDirectories.txt. Sets <name>_fetched to the directory.
+function(fetched name options)
+    set(dir "${scratch}/deps/${name}-build/CMakeFiles/tool.dir")
+    file(WRITE "${dir}/link.txt" "/usr/bin/c++ -O1 -g  ${options} CMakeFiles/tool.dir/tool.cpp.o -o tool\n")
+    file(APPEND "${scratch}/${name}/CMakeFiles/TargetDirectories.txt" "${dir}\n")
+    set(${name}_fetched "${dir}" PARENT_SCOPE)
 endfunction()
 
 # run_case(<label> <want> <needles> [<arguments>...]): runs the script with <arguments>, each passed as one, and requires <want>,
@@ -283,16 +305,22 @@ run_case("a tree that carries every option" PASS "${carried} that undoes one of 
 run_case("floors equal to the tree's counts" PASS "45 compile units carry;30 link lines carry"
          "-DBUILD_DIR=${full}" -DMODE=asan -DMIN_UNITS=45 -DMIN_EXECUTABLES=30)
 
-# A link in BUILD_DIR, or in the directories that a tree lists, as where it was configured through one, is no false refusal.
+# A link in BUILD_DIR, or in the directory where the tree was configured, is no false refusal.
 file(CREATE_LINK "${full}" "${scratch}/link-to-full" SYMBOLIC)
 run_case("a BUILD_DIR that is a link to the tree" PASS "${carried} that undoes one of them"
          "-DBUILD_DIR=${scratch}/link-to-full" -DMODE=asan ${floors})
 
 tree(through_link)
 file(CREATE_LINK "${through_link}" "${scratch}/link-to-through_link" SYMBOLIC)
-lists("${through_link}" "${through_link}" "${scratch}/link-to-through_link")
-run_case("a tree that lists its directories through a link to it" PASS "${carried} that undoes one of them"
+configured_at("${through_link}" "${scratch}/link-to-through_link")
+run_case("a tree configured through a link to it, read where it is" PASS "${carried} that undoes one of them"
          "-DBUILD_DIR=${through_link}" -DMODE=asan ${floors})
+
+tree(fetched_tool)
+fetched(fetched_tool "${link_default}")
+run_case("a tree that lists a fetched dependency's directory outside it, whose link line is read" PASS
+         "45 compile units carry ${compile_text}, 31 link lines carry ${link_text}"
+         "-DBUILD_DIR=${fetched_tool}" -DMODE=asan ${floors})
 
 list(TRANSFORM asan_compile PREPEND "\"" OUTPUT_VARIABLE quoted)
 list(TRANSFORM quoted APPEND "\"")
@@ -421,6 +449,12 @@ file(CREATE_LINK "${link_off}" "${scratch}/link-to-link_off" SYMBOLIC)
 run_case("a link line with -fno-sanitize= in a tree read through a link, named by its path below the tree" FAIL
          "${exe2}: has -fno-sanitize=all" "-DBUILD_DIR=${scratch}/link-to-link_off" -DMODE=asan ${floors})
 
+tree(fetched_off)
+fetched(fetched_off "${link_default} -fno-sanitize=all")
+run_case("a link line with -fno-sanitize= in a fetched dependency's directory outside the tree, named by its whole path" FAIL
+         "link: ${fetched_off_fetched}/link.txt:1: has -fno-sanitize=all;${advice}"
+         "-DBUILD_DIR=${fetched_off}" -DMODE=asan ${floors})
+
 tree(link_inside LINK2 "'-DNOTE=linked with ${link_text} as its options'")
 run_case("a link line whose option is only inside a quoted argument" FAIL "${exe2}: no ${link_list}"
          "-DBUILD_DIR=${link_inside}" -DMODE=asan ${floors})
@@ -483,29 +517,40 @@ run_case("no TargetDirectories.txt, which is reported with what to do" FAIL
          "${no_targets}/CMakeFiles/TargetDirectories.txt does not exist: configure the tree;!${advice}"
          "-DBUILD_DIR=${no_targets}" -DMODE=asan ${floors})
 
+# Refused alone, with neither side read: each tree below has a link line that lacks the options, or lists none of its own.
+tree(no_cache LINK2 "${link_default} -fno-sanitize=all")
+file(REMOVE "${no_cache}/CMakeCache.txt")
+string(CONCAT needles "${no_cache}/CMakeCache.txt does not exist: configure the tree first;having read neither side;"
+                      "!has -fno-sanitize=all;!${advice}")
+run_case("no CMakeCache.txt, which is reported with what to do" FAIL "${needles}"
+         "-DBUILD_DIR=${no_cache}" -DMODE=asan ${floors})
+
+tree(no_entry LINK2 "${link_default} -fno-sanitize=all")
+file(READ "${no_entry}/CMakeCache.txt" cache)
+string(REPLACE "CMAKE_CACHEFILE_DIR:INTERNAL=${no_entry}\n" "" cache "${cache}")
+file(WRITE "${no_entry}/CMakeCache.txt" "${cache}")
+string(CONCAT needles "${no_entry}/CMakeCache.txt names no CMAKE_CACHEFILE_DIR;configure the tree again;having read neither side;"
+                      "!has -fno-sanitize=all;!${advice}")
+run_case("a CMakeCache.txt that names no CMAKE_CACHEFILE_DIR" FAIL "${needles}"
+         "-DBUILD_DIR=${no_entry}" -DMODE=asan ${floors})
+
+# Configured in a container, at a path that is not here: what it lists is not here either.
+set(container "/work/José[-${suffix}/elsewhere")
 tree(elsewhere)
-lists("${elsewhere}" "${elsewhere}" "${scratch}/configured-elsewhere")
-string(CONCAT needles "${elsewhere}/CMakeFiles/TargetDirectories.txt lists ${scratch}/configured-elsewhere/CMakeFiles/exe1.dir, "
-                      "which is not below ${elsewhere}: the tree was configured at another path;!Makefiles;!${advice}")
-run_case("a tree configured at another path, none of whose listed directories exists" FAIL "${needles}"
+configured_at("${elsewhere}" "${container}")
+string(CONCAT needles "${elsewhere} was configured at ${container}: the tree was configured at another path;"
+                      "having read neither side;!Makefiles;!${advice}")
+run_case("a tree configured in a container, at a path that is not here" FAIL "${needles}"
          "-DBUILD_DIR=${elsewhere}" -DMODE=asan ${floors})
 
-# A copy of the tree full, whose own link line lacks the options: it lists full's directories, whose link lines carry them.
+# A copy of the tree full, whose own link line lacks the options: as a copy does, it names full as where it was configured and
+# lists full's directories, whose link lines carry them.
 tree(copy LINK2 "${link_default} -fno-sanitize=all")
-lists("${copy}" "${copy}" "${full}")
-string(CONCAT needles "${copy}/CMakeFiles/TargetDirectories.txt lists ${full}/CMakeFiles/exe1.dir, which is not below ${copy}: "
-                      "the tree was configured at another path, as in a container, or moved or copied since;!Makefiles;"
-                      "!link: ;!${advice}")
-run_case("a copy of a tree, which lists the directories of the tree that it was copied from" FAIL "${needles}"
+configured_at("${copy}" "${full}")
+string(CONCAT needles "${copy} was configured at ${full}: the tree was configured at another path, as in a container, or moved "
+                      "or copied since;having read neither side;!Makefiles;!link: ;!${advice}")
+run_case("a copy of a tree, configured where the tree that it was copied from is" FAIL "${needles}"
          "-DBUILD_DIR=${copy}" -DMODE=asan ${floors})
-
-# A tree whose own link lines carry the options lists, besides its own directories, one of link_off, whose link line lacks them.
-tree(mixed)
-lists("${mixed}" "${mixed}/CMakeFiles/edit_cache.dir" "${link_off}/CMakeFiles/exe2.dir")
-string(CONCAT needles "${mixed}/CMakeFiles/TargetDirectories.txt lists ${link_off}/CMakeFiles/exe2.dir, which is not below "
-                      "${mixed}: the tree was configured at another path;!has -fno-sanitize=all;!Makefiles;!${advice}")
-run_case("a tree that lists its own directories and one outside it, which is not read" FAIL "${needles}"
-         "-DBUILD_DIR=${mixed}" -DMODE=asan ${floors})
 
 run_case("with MIN_EXECUTABLES, a tree of the Ninja generator" FAIL "scanned only 0 link lines;as Ninja, is read without"
          "-DBUILD_DIR=${ninja}" -DMODE=asan ${floors})
