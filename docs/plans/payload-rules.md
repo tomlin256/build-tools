@@ -119,4 +119,14 @@ What could go wrong:
 
 ## Outcome
 
-(filled in as the step lands)
+- **Step 1** (`e0e2fc1`, with a review's fix in `8c3f481`). `test_payload` reads the 13 files of the payload and passes;
+  `test_payload_fixtures` passes its 35 cases and a dotfile case. The full ctest passes on the Mac (`debug-macos-arm64`)
+  and in `ubuntu-dev` (`debug-linux-arm64`), 18 of 18. Rule 4 holds a call that data below `checks/` makes to the floor
+  too, as D2 says, though data need not make one.
+- Hand-made changes to scratch copies of `check_payload.cmake`, each failing `test_payload_fixtures`: each of the four
+  rules dropped; the floor's comparison only; "a script makes one" only; "a module makes none" only; matching in one case
+  only; rule 3 skipping whole-line comments, all comments, or comments after code; a fixed list in place of
+  `vendor.cmake`'s; no addresses in rule 1; no white space before the parenthesis; `FLOOR` written in; `.DS_Store` read;
+  the payload line not anchored, taken twice, or missing; a missing entry or an empty directory passing; lines counted
+  from 0; a range or `FATAL_ERROR` accepted; every dotfile skipped. A fresh review found the dotfile case missing; the
+  rest held.

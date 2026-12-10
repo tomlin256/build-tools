@@ -283,4 +283,31 @@ What could go wrong:
 
 ## Outcome
 
-(filled in as the steps land)
+- **Step 0** (`857dbb0`). Rob approved the plans of D1 with their recommended options; plan shared-build-tooling's Roadmap
+  names them.
+- **Steps 1 to 5** (`07de66b`, `49ccfa2`, `e2b0294`, `98722bd`, `a9e16ac`; a review's fixes in `8c3f481`). Each was
+  written by an agent in a worktree of its own and taken onto `main` one at a time, the full ctest passing on the Mac
+  after each; at `8c3f481` it passes on the Mac and in `ubuntu-dev`, 18 of 18.
+  - The floor (23 fixture cases): 26 hand-made changes failed them, among them a call read in one case only, the README
+    rule dropped, `.claude/` read, each other skipped directory read, and only a file's first call read. A call counts
+    wherever `VERSION` stands among its arguments, and a refusal names the file and line.
+  - The budget (43 cases): bytes counted as characters, the imports skipped, each limit made exclusive, a skipped
+    directory read, and 25 more failed them; `IMPORTS` and `IMPORT_BYTES` come as a pair.
+  - The CI paths (78 cases): `CHECK_DIRS` not searched, `SAME_LISTS` dropped, and 23 more failed them. It refuses a
+    layout it cannot read (an inline `on:`, a flow-style list); `LINT_TESTS` must equal a command's `-R` exactly. Its
+    `uses:` audit found `actions/checkout@v6` on `node24`.
+  - The standard guard (45 cases, `test_standard_guard`): units named by file name alone and a header that preprocesses
+    accepted, among 15 changes, failed them; every unit is written before any is preprocessed, and a control unit names a
+    compiler that cannot preprocess.
+  - The package version (38 cases, `test_package_version`): `REFUSED` ignored, and 33 more, failed them. Beyond D6 it
+    refuses the series before the major (`M-1`) when the major is not 0, and reads a request's missing minor or patch as
+    0, as `find_package` does.
+  - A fresh review's findings were fixed in `8c3f481`, each with a case that a change restoring the old behaviour fails: a
+    relative `SOURCE_DIR` read nothing in the floor check; a lint was found per line and not per command; `test_ci_paths`
+    passes `READS=CLAUDE.md;LICENSE`, since `test_payload` reads `LICENSE`; the skip lists skipped files named `build*` at
+    the top; and macOS and Linux gave different verdicts, since CMake's glob ignores case on macOS only (CMake files and
+    `CLAUDE.md` are now read in any case on both, header globs and CI paths matched in exact case on both).
+  - Read-only, with Steps 7 and 8's values, each of the five checks passes over flywheel-dag and cryptocogs.
+  - Not held, by design: a `.claude/CLAUDE.md`, since `.claude/` holds worktrees' copies of a checkout and is skipped.
+  - Found on the way and opened: build-tools#8 (a case of `test_strict_flags` passes one file where it means two) and
+    build-tools#9 (`check_non_target_directives` skips a top-level file named `build*`, and its walk depends on case).
