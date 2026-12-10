@@ -15,21 +15,25 @@ CMake 4.0 or later.
 | `checks/check_copy_tag.cmake` | the copy is the tag that its `MANIFEST` names |
 | `checks/check_non_target_directives.cmake` | no CMake file calls a command that CMake 4.5 reports as a non-target directive |
 | `checks/check_strict_flags.cmake` | the files that state CI's strict configure flags state them as `-Werror=author -Werror=deprecated` |
+| `checks/check_cmake_floor.cmake` | every CMake file and the README say the CMake floor that the root `CMakeLists.txt` states |
+| `checks/check_claude_md_budget.cmake` | the `CLAUDE.md` files, and the files the root one imports, stay within their limits |
+| `checks/check_ci_paths.cmake` | CI's `paths-ignore` entries match files, and none covers a build input or a file a check reads |
+| `checks/check_standard_guard.cmake` | each header that a project names refuses, with an `#error`, every C++ standard before the one it requires |
+| `checks/check_package_version.cmake` | a package's version file answers `find_package` as `SameMajorVersion` does |
 | `tools/vendor.cmake` | writes a release's copy into a project |
 
 Still to move here: a guard that keeps one build tree per OS and architecture
 ([build-tools#2](https://github.com/tomlin256/build-tools/issues/2)), sanitizer flags
 ([build-tools#3](https://github.com/tomlin256/build-tools/issues/3)), compiler warning flags
-([build-tools#4](https://github.com/tomlin256/build-tools/issues/4)), a clang-tidy gate
-([build-tools#5](https://github.com/tomlin256/build-tools/issues/5)) and checks of a project's own files
-([build-tools#6](https://github.com/tomlin256/build-tools/issues/6)).
+([build-tools#4](https://github.com/tomlin256/build-tools/issues/4)) and a clang-tidy gate
+([build-tools#5](https://github.com/tomlin256/build-tools/issues/5)).
 
 ## Taking it
 
 From a checkout of build-tools, write a release into the project:
 
 ```bash
-cmake -DTAG=v0.1.1 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
+cmake -DTAG=v0.2.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
 ```
 
 The copy is the tag's `VERSION`, `LICENSE`, `modules/` and `checks/`, whatever the checkout's working tree holds, with a
@@ -118,6 +122,11 @@ Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what 
 | `check_copy_tag.cmake` | `COPY_DIR`; `SCRATCH_DIR`: where it fetches the tag; `REPOSITORY`: optional, this repository by default. Needs git and the network |
 | `check_non_target_directives.cmake` | `SOURCE_DIR`; `MIN_FILES`: the fewest CMake files it must find; `EXEMPT`: optional, a list of files and directories relative to `SOURCE_DIR` that it does not read |
 | `check_strict_flags.cmake` | `SOURCE_DIR`; `FILES`: the list of files, relative to `SOURCE_DIR`, that state the flags |
+| `check_cmake_floor.cmake` | `SOURCE_DIR`, whose root `CMakeLists.txt` states the floor that every CMake file and `README.md` must say; `EXEMPT`: optional, as above |
+| `check_claude_md_budget.cmake` | `SOURCE_DIR`; `ROOT_BYTES`: the root `CLAUDE.md`'s limit in bytes; `FILE_CHARS`: every `CLAUDE.md`'s limit in characters; `IMPORTS` and `IMPORT_BYTES`: optional together, files the root imports and their limit in bytes |
+| `check_ci_paths.cmake` | `SOURCE_DIR`; `CHECK_DIRS`: the directories whose scripts name the files the checks read (`${SOURCE_DIR}/<file>`); `READS`: optional, files read that no script names; `INPUTS`: optional, build inputs beyond the CMake files, sources and `.github/`; `LINT_TESTS`: optional, the `-R` of a lint-only workflow, which may ignore what the checks read; `SAME_LISTS`: optional, every workflow's lists the same |
+| `check_standard_guard.cmake` | `CXX`: the compiler; `INCLUDE_DIR`; `HEADERS`: globs below it; `STANDARD`: the standard the headers require, which each must refuse below; `WORK_DIR`; `INCLUDE_DIRS`: optional, more include directories |
+| `check_package_version.cmake` | `VERSION_FILE`: the `ConfigVersion.cmake` a configure wrote; `PROJECT_VERSION`; `REFUSED`: optional, more requests the file must refuse |
 
 A list is one quoted argument, `"-DFILES=a;b"`.
 
