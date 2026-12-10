@@ -78,6 +78,8 @@ and has the fixtures, and none of its files names an issue or a plan, which the 
   can be asked for and a Ninja tree, which writes no `link.txt`, cannot; the status line says which sides it read. Each
   directory of `UNITS_FROM` must hold a unit, so that a project can require its fetched dependencies to be instrumented.
 
+The steps added rules to the two checks; the Outcome lists them.
+
 ### D3. The floors are the project's
 
 `MIN_UNITS` and `MIN_EXECUTABLES` have no default: one default would either hold cryptocogs' smaller trees to
@@ -195,4 +197,49 @@ What could go wrong:
 
 ## Outcome
 
-(filled in as the steps land)
+Steps 1–3 landed on 2026-12-10, each step's commits gated on the Mac (CMake 4.5.1) and in `ubuntu-dev` (CMake 4.4.5),
+21 tests in both. A fresh review read each step; its findings were fixed in the same step. What the steps hold beyond
+D2 and their own lists:
+
+- **Step 1** (`4cfe854`, review fixes in `97d7f8d`). `test_sanitizer_flags` holds 35 cases: the table, 20 refused modes
+  (`off`, `adress`, `" asan"`, `FALSE` and `0` among them), `OPTION_NAME` missing and empty, and an unknown argument.
+  Each case compares every variable of its script before and after the call, so the function is seen to set only the
+  caller's two, and one case configures the header's example with the generator of the tree (`-DGENERATOR`). On
+  scratch copies, every hand-made change to the module fails a test, the done line's two among them: `test_one_copy`
+  catches the guard's include moved, and `test_payload` a floor in the module.
+- **Step 2** (`91107b7`, `97d7f8d`, `4d411be`). The test is `test_sanitizer_canary`, as the other tests are named for
+  what they test. 18 cases. Two rules beyond D2:
+  - An `EXPECT` that matches an empty output is refused, since it would pass a canary that stopped with no report.
+  - `CANARY` must be the full path of a file that exists and is not a directory. It is refused before anything runs,
+    with "build the tree first" where it does not exist.
+
+  A rule refusing a file that is not executable was dropped. In `ubuntu-dev`, run as root on the bind mount,
+  `if(IS_EXECUTABLE)` calls a file with no execute bit executable, so `test_sanitizer_canary` failed there. The
+  stand-ins write a mark file, so a refused canary is seen not to have run. A stop by a signal with no report, and a
+  report after other output, are cases. Every hand-made change to the runner fails the fixtures, the done line's two
+  among them.
+- **Step 3** (`9dbcb37`, `5617110`, `e213a06`, `5baaca4`, `81a1113`). `test_sanitizer_coverage` holds 74 cases. Beyond D2
+  and Step 3's list:
+  - **Negations.** An argument after one of the mode's options that undoes it is refused, as `-fsanitize-recover=all`
+    after `-fno-sanitize-recover=undefined` or `-fomit-frame-pointer` after `-fno-omit-frame-pointer`, and the same
+    argument before the option is accepted. The negations are derived from the module's lists.
+  - **Arguments.** A command is split as CMake splits one, and each line of a `link.txt` is a command of its own, as
+    `cmake -E cmake_link_script` runs it. A path or an argument may hold `é`, `[`, `]` or a `\` at its end.
+  - **The tree's own files.** A tree is read only where its `CMakeCache.txt` says it was configured
+    (`CMAKE_CACHEFILE_DIR`, by real path). A copied or moved tree would otherwise read the link lines of the tree it
+    came from, and a container's tree read from the Mac would name paths that are not there. The directories that
+    `TargetDirectories.txt` lists are read wherever they are, so a fetched dependency's binary directory under a
+    `FETCHCONTENT_BASE_DIR` outside the tree is read. A rule that refused a listed directory outside `BUILD_DIR`
+    (`5baaca4`) would have refused that layout, and `81a1113` replaced it.
+  - **Reporting.** `MODE` is checked before the module is included, and every problem is reported in one run, with no
+    cap.
+  - **Speed.** The database is split at CMake's entry boundaries and each entry parsed alone. A database that does not
+    split so is read an entry at a time, with the same verdict. A synthetic 2000-unit database takes 0.28 s, against
+    10 s when each entry is read from the whole text.
+
+  On scratch copies, 66 hand-made changes all fail the fixtures, the done line's three among them. The Mac trees pass
+  with the floors that Steps 5 and 6 give, the same counts as each project's own scan: flywheel-dag asan 70 units and 45
+  link lines, tsan 69 and 44; cryptocogs asan 159 and 50, tsan 158 and 49. The review also read the Linux trees through
+  copies of their lists with the container's paths rewritten. flywheel-dag's asan tree passes with 71 and 46, its tsan
+  tree with 69 and 44. cryptocogs' trees pass with 159 and 50, and 158 and 49, so its Linux link side, which the
+  self-review left to Step 6, passes too.

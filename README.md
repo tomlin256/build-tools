@@ -10,6 +10,7 @@ CMake 4.0 or later.
 | File | What it does |
 |---|---|
 | `modules/build_tools_target_options.cmake` | `build_tools_add_target_options()`: compile and link options given to targets rather than directories, which CMake 4.5 asks for |
+| `modules/build_tools_sanitizers.cmake` | `build_tools_get_sanitizer_flags()`: the compile and link options of a sanitizer mode, `asan` or `tsan` |
 | `modules/build_tools_copy.cmake` | stops a configure in which a second copy's module is not the first copy's; every module includes it |
 | `checks/check_copy.cmake` | a project's copy is what its `MANIFEST` says, offline |
 | `checks/check_copy_tag.cmake` | the copy is the tag that its `MANIFEST` names |
@@ -20,11 +21,12 @@ CMake 4.0 or later.
 | `checks/check_ci_paths.cmake` | CI's `paths-ignore` entries match files, and none covers a build input or a file a check reads |
 | `checks/check_standard_guard.cmake` | each header that a project names refuses, with an `#error`, every C++ standard before the one it requires |
 | `checks/check_package_version.cmake` | a package's version file answers `find_package` as `SameMajorVersion` does |
+| `checks/check_sanitizer_canary.cmake` | a sanitizer tree's canary stops, with the sanitizer's own report in its output |
+| `checks/check_sanitizer_coverage.cmake` | every compile unit of a sanitizer tree, and every link line where asked, carries the options of its mode, and none switches the sanitizer off |
 | `tools/vendor.cmake` | writes a release's copy into a project |
 
 Still to move here: a guard that keeps one build tree per OS and architecture
-([build-tools#2](https://github.com/tomlin256/build-tools/issues/2)), sanitizer flags
-([build-tools#3](https://github.com/tomlin256/build-tools/issues/3)), compiler warning flags
+([build-tools#2](https://github.com/tomlin256/build-tools/issues/2)), compiler warning flags
 ([build-tools#4](https://github.com/tomlin256/build-tools/issues/4)) and a clang-tidy gate
 ([build-tools#5](https://github.com/tomlin256/build-tools/issues/5)).
 
@@ -33,7 +35,7 @@ Still to move here: a guard that keeps one build tree per OS and architecture
 From a checkout of build-tools, write a release into the project:
 
 ```bash
-cmake -DTAG=v0.2.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
+cmake -DTAG=v0.3.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
 ```
 
 The copy is the tag's `VERSION`, `LICENSE`, `modules/` and `checks/`, whatever the checkout's working tree holds, with a
@@ -100,7 +102,7 @@ not list.
 To try an unreleased change in a project, give `TAG` a branch or a commit hash. The copy is then `untagged`, which
 `check_copy.cmake` refuses: it can be tried, and not committed green.
 
-## The module
+## The modules
 
 ```
 build_tools_add_target_options([IN <directory>...] [COMPILE <option>...] [LINK <option>...])
@@ -111,6 +113,18 @@ named directories and of what they add, less the dependencies that `FetchContent
 executables and to static, shared, module and object libraries; `LINK` to executables, shared libraries and modules.
 Only targets that exist when it is called get them, so call it after the last one is made. The module's header has the
 rest.
+
+```
+build_tools_get_sanitizer_flags(<compile-out> <link-out> <mode> OPTION_NAME <name>)
+```
+
+Sets the two variables to the compile and link options of a sanitizer mode: none for `""` and `OFF`,
+AddressSanitizer with UndefinedBehaviorSanitizer for `asan`, and ThreadSanitizer for `tsan`. Any other mode, matched
+exactly, stops the configure with a message that names `<name>`, the project's option that holds the mode. A project
+gives the lists to its targets with `build_tools_add_target_options`. One that includes the module below the top level
+needs its parent's copy of build-tools, where the parent has one, to hold the same module: a copy before v0.3.0 holds
+none, and the configure stops and names it. Including the module there only where a mode is set leaves a parent that
+sets none unaffected.
 
 ## The checks
 
@@ -127,6 +141,8 @@ Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what 
 | `check_ci_paths.cmake` | `SOURCE_DIR`; `CHECK_DIRS`: the directories whose scripts name the files the checks read (`${SOURCE_DIR}/<file>`); `READS`: optional, files read that no script names; `INPUTS`: optional, build inputs beyond the CMake files, sources and `.github/`; `LINT_TESTS`: optional, the `-R` of a lint-only workflow, which may ignore what the checks read; `SAME_LISTS`: optional, every workflow's lists the same |
 | `check_standard_guard.cmake` | `CXX`: the compiler; `INCLUDE_DIR`; `HEADERS`: globs below it; `STANDARD`: the standard the headers require, which each must refuse below; `WORK_DIR`; `INCLUDE_DIRS`: optional, more include directories |
 | `check_package_version.cmake` | `VERSION_FILE`: the `ConfigVersion.cmake` a configure wrote; `PROJECT_VERSION`; `REFUSED`: optional, more requests the file must refuse |
+| `check_sanitizer_canary.cmake` | `CANARY`: the canary's full path; `EXPECT`: a regular expression that the sanitizer's report matches and an empty output does not |
+| `check_sanitizer_coverage.cmake` | `BUILD_DIR`: the sanitizer tree; `MODE`: `asan` or `tsan`; `MIN_UNITS`: the fewest compile units; `MIN_EXECUTABLES`: optional, the fewest link lines, given for a tree of the Makefiles generator, whose link lines it then reads; `UNITS_FROM`: optional, full paths of directories, each of which must hold a compile unit |
 
 A list is one quoted argument, `"-DFILES=a;b"`.
 
