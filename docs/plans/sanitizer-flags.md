@@ -1,6 +1,6 @@
 # Sanitizer flags: one copy, in build-tools
 
-**Status: Approved (2026-12-09).**
+**Status: Done (2026-12-10).**
 
 Closes [build-tools#3](https://github.com/tomlin256/build-tools/issues/3).
 
@@ -243,3 +243,31 @@ D2 and their own lists:
   copies of their lists with the container's paths rewritten. flywheel-dag's asan tree passes with 71 and 46, its tsan
   tree with 69 and 44. cryptocogs' trees pass with 159 and 50, and 158 and 49, so its Linux link side, which the
   self-review left to Step 6, passes too.
+
+Steps 4–7 landed on 2026-12-10:
+
+- **Step 4.** v0.3.0: release commit `92b2d06`, an annotated tag, and a GitHub Release, Latest. Its notes say what a
+  project changes at the pin move and what a project that includes the module below the top level needs of a parent's
+  copy (D5). CI dispatched on the tag passed on both legs, macOS and Ubuntu.
+- **Step 5.** flywheel-dag `ae9d04d`
+  ([flywheel-dag#95](https://github.com/tomlin256/flywheel-dag/issues/95)).
+  - The compile and link arguments of its asan and tsan trees are the same, unit by unit and line by line.
+  - Its full build and ctest pass on the Mac and in `ubuntu-dev`: relwithdebinfo with the clang-tidy gate, asan and tsan,
+    with the benchmark's invariants equal.
+  - It lost `test_sanitize_flags` and `test_sanitizer_scripts`.
+  - Its `test_sanitize_option` runs the copy's scan with `MIN_UNITS=5` and `UNITS_FROM` spdlog's sources. A scratch copy
+    whose root leaves spdlog without the options fails it.
+- **Step 6.** cryptocogs `a78d728`
+  ([cryptocogs#113](https://github.com/tomlin256/cryptocogs/issues/113)).
+  - The compile and link arguments of its debug, asan and tsan trees and of a sanitized parent are the same.
+  - Its full build and ctest pass on the Mac and in `ubuntu-dev`, clang-tidy there included.
+  - It lost `test_sanitize_flags`.
+  - The root includes the module as D5 says. `test_sanitize_option` holds the rule's three cases: a parent whose older copy
+    has no `build_tools_sanitizers.cmake` configures with no mode or an empty one, and is refused with asan, naming the
+    module. A parent that sets `off` is refused, naming the option.
+  - Its mode trees hold 30 units, and the scan's floor there is 20.
+- **Step 7.** build-tools#3 closed with a comment that names the release and the two projects' commits.
+
+Opened on the way: flywheel-dag#96, an unused variable in its `check_sanitize_option.cmake`. flywheel-dag#97 and
+cryptocogs#114: `test_sanitizer_coverage` is registered only in a Makefiles tree, and the scan can read a Ninja tree's
+compile side.
