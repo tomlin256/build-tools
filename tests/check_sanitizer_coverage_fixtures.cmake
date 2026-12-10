@@ -6,32 +6,41 @@
 #
 #   cmake -DSOURCE_DIR=<repo> -DSCRATCH_DIR=<dir> -P check_sanitizer_coverage_fixtures.cmake
 #
-# It writes build trees under a new directory below SCRATCH_DIR each run, in the layout of the Makefiles generator, with the options
-# that build_tools_get_sanitizer_flags (SOURCE_DIR/modules/build_tools_sanitizers.cmake) gives asan, or tsan where a case says so,
-# and runs SOURCE_DIR/checks/check_sanitizer_coverage.cmake over each as a child, as a project's ctest runs it, with MIN_UNITS=40
-# and MIN_EXECUTABLES=25 where a case does not say otherwise. A tree has 45 units in CMake's layout of compile_commands.json, an
-# entry over several lines, whose commands hold runs of spaces and a quoted define as CMake writes them, and one of them a tab and a
-# line break between arguments; 5 of the units are below a dependency's directory. It has 30 link lines, one of them broken over
-# two lines, besides a static library's link.txt, a target with none and a link.txt of a target that is gone, which carries
+# It writes build trees under a new directory below SCRATCH_DIR each run, whose name holds an é and a [, so that every path that
+# the check reads does, in the layout of the Makefiles generator, with the options that build_tools_get_sanitizer_flags
+# (SOURCE_DIR/modules/build_tools_sanitizers.cmake) gives asan, or tsan where a case says so, and runs
+# SOURCE_DIR/checks/check_sanitizer_coverage.cmake over each as a child, as a project's ctest runs it, with MIN_UNITS=40 and
+# MIN_EXECUTABLES=25 where a case does not say otherwise. A tree has 45 units in CMake's layout of compile_commands.json, whose
+# commands hold runs of spaces and a quoted define, -DNOTE="\"a b\"", as CMake writes them, and one of them a tab and a line break
+# between arguments; 5 of the units are below a dependency's directory. It has 30 link lines, one of them a link.txt of two
+# commands, a link and a strip, besides a static library's link.txt, an ar and a ranlib, a target with none, a directory that
+# TargetDirectories.txt lists and CMake does not make, as edit_cache's, and a link.txt of a target that is gone, which carries
 # nothing and which TargetDirectories.txt does not list. It needs no sanitizer, no compiler and no network.
 #
 # What it holds:
 #
-#   - accepts, saying what it read: the tree, whose stale link.txt is not read and whose archive is passed over; a unit and a link
-#     line with their options quoted; a -fno-sanitize= inside a quoted argument; with no MIN_EXECUTABLES, a tree of the Ninja
-#     generator, which has no link.txt, and a tree whose link lines lack the options, each saying that the link side was not read;
-#     and UNITS_FROM directories that hold units, one written with a trailing slash, each counted;
+#   - accepts, saying what it read: the tree, whose stale link.txt is not read, whose archive and strip, which have no -o, are
+#     passed over, and whose edit_cache directory, which is not there, is passed over too; the tree with floors equal to its
+#     counts; a unit and a link line with their options quoted; a -fno-sanitize= inside a quoted argument, and inside one whose
+#     spaces a backslash escapes; a unit whose options follow an argument that ends in a backslash; with no MIN_EXECUTABLES, a tree
+#     of the Ninja generator, which has no link.txt, and a tree whose link lines lack the options, each saying that the link side
+#     was not read; and UNITS_FROM directories that hold units, one written with a trailing slash, each counted;
 #   - an argument that undoes an option of the mode, refused after the option, naming the unit, and accepted before it:
 #     -fsanitize-recover=undefined and -fsanitize-recover=all with asan's -fno-sanitize-recover=undefined, and -fomit-frame-pointer
 #     with -fno-omit-frame-pointer in asan and in tsan; accepted between two of the option, whose last is the one in effect; and
 #     -fomit-frame-pointer in place of -fno-omit-frame-pointer, refused as a unit without the option, not as one that undoes it;
 #   - refuses, naming the unit, the link.txt or the directory and the reason: the tree as tsan; a unit without each compile option,
-#     with part of one, with -fno-sanitize= after its options and before them, and with its options only inside a quoted argument;
-#     a link line without each link option, with -fno-sanitize=, and with its option only inside a quoted argument; an entry with
-#     no "command" and one with no "file"; one unit and one link line under the floors; no database and one that is not an array;
-#     no TargetDirectories.txt, and with MIN_EXECUTABLES a tree of the Ninja generator; a UNITS_FROM directory that holds no unit
-#     and one that is not there; a tree with nine of these and of the above, every one named in one run. What the check cannot
-#     read is refused with what to do, and without the advice on the options, which a unit or link line without them gets;
+#     with part of one, with -fno-sanitize= after its options, as -fno-sanitize=vptr, and before them, after an argument that ends
+#     in a backslash, after a define that opens a bracket and after one that closes one, and with its options only inside a quoted
+#     argument; a link line without each link option, with -fno-sanitize=, and with its option only inside a quoted argument; a
+#     link.txt whose second command links without the options, named by its line; an entry with no "command" and one with no
+#     "file"; one unit and one link line under the floors; no database and one that is not an array; a database all on one line
+#     and one whose split at CMake's line breaks would mislead, each read an entry at a time and refused for its one defect; no
+#     TargetDirectories.txt, one none of whose directories exists, as in a tree configured at another path, and with
+#     MIN_EXECUTABLES a tree of the Ninja generator; a UNITS_FROM directory that holds no unit, one whose path is a prefix of a
+#     directory that holds units, and one that is not there; a tree with nine of these and of the above, every one named in one run.
+#     What the check cannot read, a floor and a UNITS_FROM are refused with what to do, and without the advice on the options,
+#     which a unit or link line without them gets;
 #   - the options come from the module beside the check: a stand-in module that gives the mode no compile option, or no link
 #     option, is refused;
 #   - the usage, each refusal naming the parameter and the usage: no arguments, which names the three that are required; MIN_UNITS
@@ -72,11 +81,11 @@ endforeach()
 
 file(REMOVE_RECURSE "${SCRATCH_DIR}")
 # A new name each run: on a container's bind mount of a host's files, a process that enters a directory removed and made again under
-# the same name can fail to read its working directory.
+# the same name can fail to read its working directory. The é and the [ are in every path that a case reads.
 string(RANDOM LENGTH 8 ALPHABET abcdefghijklmnopqrstuvwxyz0123456789 suffix)
-set(scratch "${SCRATCH_DIR}/run-${suffix}")
+set(scratch "${SCRATCH_DIR}/José[-${suffix}")
 set(sources "${scratch}/sources")
-file(MAKE_DIRECTORY "${sources}/app" "${sources}/dep" "${sources}/empty")
+file(MAKE_DIRECTORY "${sources}/app" "${sources}/dep" "${sources}/de" "${sources}/empty")
 set(failures "")
 set(cases 0)
 
@@ -94,14 +103,17 @@ endfunction()
 #
 #   compile_commands.json   <n> units, 45 by default, written as CMake writes the file. Unit i is <sources>/app/u<i>.cpp, or
 #                           <sources>/dep/u<i>.cpp from unit 41 on. Its command carries the compile options two spaces apart,
-#                           among other arguments, a quoted define as CMake writes one among them; unit 7's options are a tab
-#                           and a line break apart. UNIT3 is unit 3's text in the options' place. NO_COMMAND gives unit 4 an
-#                           "arguments" array in place of its "command", and NO_FILE takes unit 5's "file" away.
+#                           among other arguments, -DNOTE="\"a b\"" among them, as CMake writes a define whose value is quoted;
+#                           unit 7's options are a tab and a line break apart. UNIT3 is unit 3's text in the options' place.
+#                           NO_COMMAND gives unit 4 an "arguments" array in place of its "command", and NO_FILE takes unit 5's
+#                           "file" away.
 #   link.txt                one for each of <n> programs, 30 by default, in CMakeFiles/exe<j>.dir, with the link options;
-#                           program 3's line is broken over two lines, and LINK2 is program 2's text in the options' place. A static
-#                           library's, which archives, and a stale one of a target that is gone, which carries no option and has
+#                           program 3's holds two commands, as CMake writes one on each line, the link, with a tab among its
+#                           arguments, and a strip, and LINK2 is program 2's text in the options' place. A static library's, an
+#                           ar and a ranlib, and a stale one of a target that is gone, which carries no option and has
 #                           -fno-sanitize=all. NO_LINK_FILES writes none, as the Ninja generator does.
-#   TargetDirectories.txt   the directories of the programs, of the library and of a target with no link.txt, and not the stale one.
+#   TargetDirectories.txt   the directories of the programs, of the library, of a target with no link.txt and of edit_cache, which
+#                           CMake lists and does not make, and not the stale one.
 function(tree name)
     cmake_parse_arguments(PARSE_ARGV 1 arg "NO_COMMAND;NO_FILE;NO_LINK_FILES" "MODE;UNITS;LINKS;UNIT3;LINK2" "")
     set(mode asan)
@@ -121,7 +133,7 @@ function(tree name)
     set(dir "${scratch}/${name}")
     file(MAKE_DIRECTORY "${dir}/CMakeFiles")
     json(directory "${dir}")
-    set(define [["-DNOTE=\"a b\""]])
+    set(define [[-DNOTE="\"a b\""]])
 
     set(body "")
     set(separator "")
@@ -171,13 +183,13 @@ function(tree name)
         endif()
         set(objects "CMakeFiles/exe${j}.dir/main.cpp.o -o bin/exe${j}  liblibrary.a")
         if(j EQUAL 3)
-            file(WRITE "${target_dir}/link.txt" "/usr/bin/c++ -O1 -g\n  ${options}\t${objects}\n")
+            file(WRITE "${target_dir}/link.txt" "/usr/bin/c++ -O1 -g\t${options}  ${objects}\n/usr/bin/strip bin/exe${j}\n")
         else()
             file(WRITE "${target_dir}/link.txt" "/usr/bin/c++ -O1 -g  ${options} ${objects}\n")
         endif()
     endforeach()
     file(MAKE_DIRECTORY "${dir}/CMakeFiles/library.dir" "${dir}/CMakeFiles/custom.dir")
-    string(APPEND listed "${dir}/CMakeFiles/library.dir\n${dir}/CMakeFiles/custom.dir\n")
+    string(APPEND listed "${dir}/CMakeFiles/library.dir\n${dir}/CMakeFiles/custom.dir\n${dir}/CMakeFiles/edit_cache.dir\n")
     if(NOT arg_NO_LINK_FILES)
         file(WRITE "${dir}/CMakeFiles/library.dir/link.txt"
              "/usr/bin/ar qc liblibrary.a  CMakeFiles/library.dir/library.cpp.o\n/usr/bin/ranlib liblibrary.a\n")
@@ -191,18 +203,18 @@ endfunction()
 # run_case(<label> <want> <needles> [<arguments>...]): runs the script with <arguments>, each passed as one, and requires <want>,
 # PASS for an exit of 0 or FAIL for any other, and an output that says each of <needles>, a list, and does not say a needle that
 # starts with !. The output and the error output are read as one, with each run of white space as one space, as CMake wraps the
-# lines of an error.
+# lines of an error. A [ in a path would fold a list, so each argument reaches the child in a bracket argument of a call that
+# cmake_language(EVAL) runs, and the needles are split with their [ and ] encoded.
 function(run_case label want needles)
-    set(arguments "")
+    set(call "execute_process(COMMAND [==[${CMAKE_COMMAND}]==]")
     if(ARGC GREATER 3)
         math(EXPR last "${ARGC} - 1")
         foreach(i RANGE 3 ${last})
-            string(REPLACE ";" "\\;" argument "${ARGV${i}}")
-            list(APPEND arguments "${argument}")
+            string(APPEND call " [==[${ARGV${i}}]==]")
         endforeach()
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" ${arguments} -P "${script}"
-                    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    string(APPEND call " -P [==[${script}]==] RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)")
+    cmake_language(EVAL CODE "${call}")
     string(REGEX REPLACE "[ \t\r\n]+" " " text "${out} ${err}")
     math(EXPR n "${cases} + 1")
     set(cases ${n} PARENT_SCOPE)
@@ -211,7 +223,11 @@ function(run_case label want needles)
     elseif(want STREQUAL "FAIL" AND rc EQUAL 0)
         string(APPEND failures "\n  ${label}: passed, want a refusal: ${text}")
     endif()
+    string(REPLACE "[" "<lbracket>" needles "${needles}")
+    string(REPLACE "]" "<rbracket>" needles "${needles}")
     foreach(needle IN LISTS needles)
+        string(REPLACE "<lbracket>" "[" needle "${needle}")
+        string(REPLACE "<rbracket>" "]" needle "${needle}")
         if(needle MATCHES "^!(.*)$")
             string(FIND "${text}" "${CMAKE_MATCH_1}" at)
             if(NOT at EQUAL -1)
@@ -237,16 +253,21 @@ set(floors -DMIN_UNITS=40 -DMIN_EXECUTABLES=25)
 set(u1 "${sources}/app/u1.cpp")
 set(u3 "${sources}/app/u3.cpp")
 set(u4 "${sources}/app/u4.cpp")
-set(exe1 "link: CMakeFiles/exe1.dir/link.txt")
-set(exe2 "link: CMakeFiles/exe2.dir/link.txt")
+set(exe1 "link: CMakeFiles/exe1.dir/link.txt:1")
+set(exe2 "link: CMakeFiles/exe2.dir/link.txt:1")
 set(advice "build_tools_add_target_options")
 set(usage "usage: cmake -DBUILD_DIR=<dir> -DMODE=<asan|tsan> -DMIN_UNITS=<n> [-DMIN_EXECUTABLES=<n>]")
+# As CMake writes a define whose value ends in a backslash: the argument is -DTRAIL=x\.
+set(trail [[-DTRAIL="x\\"]])
 
 # ── accepts ──────────────────────────────────────────────────────────────────
 tree(full)
 set(carried "45 compile units carry ${compile_text}, 30 link lines carry ${link_text}, and none has -fno-sanitize= or an argument")
 run_case("a tree that carries every option" PASS "${carried} that undoes one of them"
          "-DBUILD_DIR=${full}" -DMODE=asan ${floors})
+
+run_case("floors equal to the tree's counts" PASS "45 compile units carry;30 link lines carry"
+         "-DBUILD_DIR=${full}" -DMODE=asan -DMIN_UNITS=45 -DMIN_EXECUTABLES=30)
 
 list(TRANSFORM asan_compile PREPEND "\"" OUTPUT_VARIABLE quoted)
 list(TRANSFORM quoted APPEND "\"")
@@ -262,6 +283,15 @@ tree(off_quoted UNIT3 "${compile_default} \"-DNOTE=built without -fno-sanitize=a
                 LINK2 "${link_default} '-DNOTE=linked without -fno-sanitize=all'")
 run_case("a -fno-sanitize= inside a quoted argument, which is no such argument" PASS "and none has -fno-sanitize="
          "-DBUILD_DIR=${off_quoted}" -DMODE=asan ${floors})
+
+set(escaped_note [[-DNOTE=built\ without\ -fno-sanitize=all]])
+tree(off_escaped UNIT3 "${compile_default} ${escaped_note}")
+run_case("a -fno-sanitize= inside an argument whose spaces a backslash escapes" PASS "45 compile units carry"
+         "-DBUILD_DIR=${off_escaped}" -DMODE=asan ${floors})
+
+tree(trail_before UNIT3 "${trail} ${compile_default}")
+run_case("a unit whose options follow an argument that ends in a backslash" PASS "45 compile units carry"
+         "-DBUILD_DIR=${trail_before}" -DMODE=asan ${floors})
 
 tree(ninja NO_LINK_FILES)
 run_case("no MIN_EXECUTABLES, and a tree of the Ninja generator, which has no link.txt" PASS
@@ -324,13 +354,25 @@ tree(part UNIT3 "${unit3}")
 run_case("a unit with part of an option" FAIL "compile: ${u3}: no -fsanitize=address,undefined"
          "-DBUILD_DIR=${part}" -DMODE=asan ${floors})
 
-tree(unit_off_after UNIT3 "${compile_default} -fno-sanitize=all")
-run_case("a unit with -fno-sanitize= after its options" FAIL "compile: ${u3}: has -fno-sanitize=all;${advice}"
+tree(unit_off_after UNIT3 "${compile_default} -fno-sanitize=vptr")
+run_case("a unit with -fno-sanitize= after its options" FAIL "compile: ${u3}: has -fno-sanitize=vptr;${advice}"
          "-DBUILD_DIR=${unit_off_after}" -DMODE=asan ${floors})
 
 tree(unit_off_before UNIT3 "-fno-sanitize=address ${compile_default}")
 run_case("a unit with -fno-sanitize= before its options" FAIL "compile: ${u3}: has -fno-sanitize=address"
          "-DBUILD_DIR=${unit_off_before}" -DMODE=asan ${floors})
+
+tree(trail_off UNIT3 "${compile_default} ${trail} -fno-sanitize=all")
+run_case("a unit with -fno-sanitize= after an argument that ends in a backslash" FAIL
+         "compile: ${u3}: has -fno-sanitize=all;${advice}" "-DBUILD_DIR=${trail_off}" -DMODE=asan ${floors})
+
+tree(open_off UNIT3 "${compile_default} -DOPEN=[ -fno-sanitize=all")
+run_case("a unit with -fno-sanitize= after a define that opens a bracket, as CMake writes it" FAIL
+         "compile: ${u3}: has -fno-sanitize=all" "-DBUILD_DIR=${open_off}" -DMODE=asan ${floors})
+
+tree(close_off UNIT3 "${compile_default} -DCLOSE=] -fno-sanitize=all")
+run_case("a unit with -fno-sanitize= after a define that closes a bracket" FAIL
+         "compile: ${u3}: has -fno-sanitize=all" "-DBUILD_DIR=${close_off}" -DMODE=asan ${floors})
 
 tree(unit_inside UNIT3 "\"-DNOTE=built with ${compile_text} as its options\"")
 run_case("a unit whose options are only inside a quoted argument" FAIL "compile: ${u3}: no ${compile_list}"
@@ -354,6 +396,11 @@ tree(link_inside LINK2 "'-DNOTE=linked with ${link_text} as its options'")
 run_case("a link line whose option is only inside a quoted argument" FAIL "${exe2}: no ${link_list}"
          "-DBUILD_DIR=${link_inside}" -DMODE=asan ${floors})
 
+tree(second_link LINK2 "${link_default} CMakeFiles/exe2.dir/main.cpp.o -o bin/exe2\n/usr/bin/c++ -O1 -g")
+run_case("a link.txt whose second command links without the options" FAIL
+         "link: CMakeFiles/exe2.dir/link.txt:2: no ${link_list};!${exe2}:;${advice}"
+         "-DBUILD_DIR=${second_link}" -DMODE=asan ${floors})
+
 tree(no_command NO_COMMAND)
 run_case("an entry with no \"command\"" FAIL "compile: ${u4}: no \"command\"" "-DBUILD_DIR=${no_command}" -DMODE=asan ${floors})
 
@@ -362,11 +409,11 @@ run_case("an entry with no \"file\", named by its index" FAIL "compile: entry 4:
          "-DBUILD_DIR=${no_file}" -DMODE=asan ${floors})
 
 tree(few_units UNITS 39)
-run_case("one unit under the floor" FAIL "scanned only 39 compile units;want at least 40 (MIN_UNITS)"
+run_case("one unit under the floor" FAIL "scanned only 39 compile units;want at least 40 (MIN_UNITS);!${advice}"
          "-DBUILD_DIR=${few_units}" -DMODE=asan ${floors})
 
 tree(few_links LINKS 24)
-run_case("one link line under the floor" FAIL "scanned only 24 link lines;want at least 25 (MIN_EXECUTABLES)"
+run_case("one link line under the floor" FAIL "scanned only 24 link lines;want at least 25 (MIN_EXECUTABLES);!${advice}"
          "-DBUILD_DIR=${few_links}" -DMODE=asan ${floors})
 
 tree(no_database)
@@ -380,19 +427,54 @@ file(WRITE "${not_array}/compile_commands.json" "{\"directory\": \"${not_array}\
 run_case("a database that is not an array" FAIL "compile_commands.json is not a JSON array;configure the tree again"
          "-DBUILD_DIR=${not_array}" -DMODE=asan ${floors})
 
+# A database that CMake would not write is read an entry at a time, whatever its layout.
+tree(one_line UNIT3 "${compile_default} -fno-sanitize=all")
+file(READ "${one_line}/compile_commands.json" db)
+string(REPLACE "\n" "" db "${db}")
+file(WRITE "${one_line}/compile_commands.json" "${db}")
+run_case("a database all on one line, read an entry at a time" FAIL
+         "1 problem, having read 45 compile units;compile: ${u3}: has -fno-sanitize=all"
+         "-DBUILD_DIR=${one_line}" -DMODE=asan ${floors})
+
+# Split at CMake's line breaks, this one gives as many pieces as it has entries: units 3 and 4 are one piece, which parses as
+# unit 3 alone, and unit 10 is two, the first of which does not parse.
+tree(misleading NO_COMMAND)
+file(READ "${misleading}/compile_commands.json" db)
+string(REPLACE "u3.cpp.o\"\n},\n{" "u3.cpp.o\"\n}, {" db "${db}")
+set(output10 "\"output\": \"CMakeFiles/app.dir/u10.cpp.o\"")
+string(REPLACE "${output10}" "${output10},\n  \"extra\": [{\"a\": 1},\n{\"b\": 2}]" db "${db}")
+file(WRITE "${misleading}/compile_commands.json" "${db}")
+run_case("a database whose split at CMake's line breaks would mislead, read an entry at a time" FAIL
+         "1 problem, having read 45 compile units;compile: ${u4}: no \"command\""
+         "-DBUILD_DIR=${misleading}" -DMODE=asan ${floors})
+
 tree(no_targets)
 file(REMOVE "${no_targets}/CMakeFiles/TargetDirectories.txt")
 run_case("no TargetDirectories.txt, which is reported with what to do" FAIL
          "${no_targets}/CMakeFiles/TargetDirectories.txt does not exist: configure the tree;!${advice}"
          "-DBUILD_DIR=${no_targets}" -DMODE=asan ${floors})
 
+tree(elsewhere)
+file(READ "${elsewhere}/CMakeFiles/TargetDirectories.txt" listed)
+string(REPLACE "${elsewhere}" "${scratch}/configured-elsewhere" listed "${listed}")
+file(WRITE "${elsewhere}/CMakeFiles/TargetDirectories.txt" "${listed}")
+string(CONCAT needles "none of the 33 directories that ${elsewhere}/CMakeFiles/TargetDirectories.txt lists exists, as "
+                      "${scratch}/configured-elsewhere/CMakeFiles/exe1.dir: the tree was configured at another path;"
+                      "!Makefiles;!${advice}")
+run_case("a tree configured at another path, none of whose listed directories exists" FAIL "${needles}"
+         "-DBUILD_DIR=${elsewhere}" -DMODE=asan ${floors})
+
 run_case("with MIN_EXECUTABLES, a tree of the Ninja generator" FAIL "scanned only 0 link lines;as Ninja, is read without"
          "-DBUILD_DIR=${ninja}" -DMODE=asan ${floors})
 
-run_case("a UNITS_FROM directory that holds no unit" FAIL "UNITS_FROM ${sources}/empty: it holds no unit of"
+run_case("a UNITS_FROM directory that holds no unit" FAIL "UNITS_FROM ${sources}/empty: it holds no unit of;!${advice}"
          "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=${sources}/dep;${sources}/empty")
 
-run_case("a UNITS_FROM directory that is not there" FAIL "UNITS_FROM ${sources}/gone: it does not exist"
+run_case("a UNITS_FROM directory whose path is a prefix of one that holds units" FAIL
+         "UNITS_FROM ${sources}/de: it holds no unit of;!${advice}"
+         "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=${sources}/de")
+
+run_case("a UNITS_FROM directory that is not there" FAIL "UNITS_FROM ${sources}/gone: it does not exist;!${advice}"
          "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=${sources}/gone")
 
 list(GET asan_compile -1 dropped)
