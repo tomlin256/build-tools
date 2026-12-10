@@ -17,9 +17,11 @@
 # output is what the canary writes to standard output and to standard error, read as one; EXPECT is a regular expression that must
 # match a part of it; and an end by a signal is a stop, as an exit with any status but 0 is.
 #
-# CANARY and EXPECT must be set and not empty, and EXPECT must not match an empty output: a sanitizer's report is never empty, and
-# an expression that matches an empty output, as an empty expression does, would pass a canary that dies of any crash and prints
-# nothing. A refusal of either names it and the usage, and the canary is not run.
+# CANARY and EXPECT must be set and not empty. CANARY must be the full path of a file that exists, is not a directory and is
+# executable, so that a canary that cannot be started, as one whose tree is not built yet, is refused as such, and not reported as a
+# canary that died of something other than the sanitizer. EXPECT must not match an empty output: a sanitizer's report is never
+# empty, and an expression that matches an empty output, as an empty expression does, would pass a canary that dies of any crash and
+# prints nothing. A refusal of either names it and the usage, and the canary is not run.
 #
 # CANARY is a parameter so that a stand-in, a script that prints and exits as a canary that fails would, can be run in a canary's
 # place and must fail here.
@@ -32,6 +34,14 @@ if(NOT DEFINED CANARY)
     string(APPEND problems "CANARY is not set\n")
 elseif("${CANARY}" STREQUAL "")
     string(APPEND problems "CANARY is empty, and names no program to run\n")
+elseif(NOT IS_ABSOLUTE "${CANARY}")
+    string(APPEND problems "CANARY is '${CANARY}', which is not a full path\n")
+elseif(NOT EXISTS "${CANARY}")
+    string(APPEND problems "CANARY is '${CANARY}', which does not exist: build the tree first\n")
+elseif(IS_DIRECTORY "${CANARY}")
+    string(APPEND problems "CANARY is '${CANARY}', which is a directory, not a program\n")
+elseif(NOT IS_EXECUTABLE "${CANARY}")
+    string(APPEND problems "CANARY is '${CANARY}', which is not executable\n")
 endif()
 if(NOT DEFINED EXPECT)
     string(APPEND problems "EXPECT is not set\n")

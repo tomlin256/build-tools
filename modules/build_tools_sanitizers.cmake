@@ -29,8 +29,11 @@
 #     <name>='<mode>' is not a sanitizer mode. Use one of: OFF, asan, tsan.
 #
 #   <name> is the project's option that holds the mode, for that message. OPTION_NAME and a name are required, whatever the mode, and
-#   an argument that the function does not know is an error. Pass the mode quoted, so that an empty one is still an argument:
+#   an argument that the function does not know is an error. Pass the mode quoted, so that an empty one is still an argument. In a
+#   project's root CMakeLists.txt, with its copy of build-tools in cmake/shared:
 #
+#     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shared/modules/build_tools_sanitizers.cmake)
+#     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shared/modules/build_tools_target_options.cmake)
 #     set(MY_SANITIZE OFF CACHE STRING "Sanitizer: OFF, asan or tsan")
 #     set_property(CACHE MY_SANITIZE PROPERTY STRINGS OFF asan tsan)
 #     build_tools_get_sanitizer_flags(sanitize_compile sanitize_link "${MY_SANITIZE}" OPTION_NAME MY_SANITIZE)
@@ -51,7 +54,7 @@ function(build_tools_get_sanitizer_flags compile_out link_out mode)
     endif()
     if("${arg_OPTION_NAME}" STREQUAL "")
         message(FATAL_ERROR "build_tools_get_sanitizer_flags: needs OPTION_NAME <name>, the name of the project's option that holds "
-                            "the mode, for the refusal of a mode to name: ${call}")
+                            "the mode, so that the refusal of a mode can name it: ${call}")
     endif()
 
     if("${mode}" STREQUAL "" OR "${mode}" STREQUAL "OFF")

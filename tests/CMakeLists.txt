@@ -137,16 +137,18 @@ add_test(NAME test_ci_paths_fixtures
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_ci_paths_fixtures.cmake)
 
 # modules/build_tools_sanitizers.cmake: each sanitizer mode's options, in their order, and the refusal of any other mode, of a call
-# without OPTION_NAME and of an argument that it does not know, each case in a cmake -P script that the test writes.
+# without OPTION_NAME and of an argument that it does not know, each case in a cmake -P script that the test writes; and the example
+# of its header, configured as a stub project's root with this tree's generator and no language.
 add_test(NAME test_sanitizer_flags
     COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_flags
+        -DGENERATOR=${CMAKE_GENERATOR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sanitizer_flags.cmake)
 
 # checks/check_sanitizer_canary.cmake, run on stand-ins for a canary that the test writes: sh scripts that print and exit, so that
 # it needs no sanitizer.
-add_test(NAME test_sanitizer_canary_fixtures
+add_test(NAME test_sanitizer_canary
     COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_canary
