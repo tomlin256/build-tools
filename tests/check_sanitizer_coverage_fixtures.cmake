@@ -1,0 +1,410 @@
+# check_sanitizer_coverage_fixtures.cmake — test_sanitizer_coverage: checks/check_sanitizer_coverage.cmake accepts a sanitizer
+# tree whose every unit and link line carries the options of its mode, and refuses every other, naming each unit, link.txt or
+# directory and the reason.
+#
+# Run by ctest as
+#
+#   cmake -DSOURCE_DIR=<repo> -DSCRATCH_DIR=<dir> -P check_sanitizer_coverage_fixtures.cmake
+#
+# It writes build trees under a new directory below SCRATCH_DIR each run, in the layout of the Makefiles generator, with the options
+# that build_tools_get_sanitizer_flags (SOURCE_DIR/modules/build_tools_sanitizers.cmake) gives asan, and runs
+# SOURCE_DIR/checks/check_sanitizer_coverage.cmake over each as a child, as a project's ctest runs it, with MIN_UNITS=40 and
+# MIN_EXECUTABLES=25 where a case does not say otherwise. A tree has 45 units in CMake's layout of compile_commands.json, an entry
+# over several lines, whose commands hold runs of spaces and a quoted define as CMake writes them, and one of them a tab and a line
+# break between arguments; 5 of the units are below a dependency's directory. It has 30 link lines, one of them broken over two
+# lines, besides a static library's link.txt, a target with none and a link.txt of a target that is gone, which carries nothing
+# and which TargetDirectories.txt does not list. It needs no sanitizer, no compiler and no network.
+#
+# What it holds:
+#
+#   - accepts, saying what it read: the tree, whose stale link.txt is not read and whose archive is passed over; a unit and a link
+#     line with their options quoted; a -fno-sanitize= inside a quoted argument; with no MIN_EXECUTABLES, a tree of the Ninja
+#     generator, which has no link.txt, and a tree whose link lines lack the options, each saying that the link side was not read;
+#     and UNITS_FROM directories that hold units, one written with a trailing slash, each counted;
+#   - refuses, naming the unit, the link.txt or the directory and the reason: the tree as tsan; a unit without each compile option,
+#     with part of one, with -fno-sanitize= after its options and before them, and with its options only inside a quoted argument;
+#     a link line without each link option, with -fno-sanitize=, and with its option only inside a quoted argument; an entry with
+#     no "command" and one with no "file"; one unit and one link line under the floors; no database and one that is not an array;
+#     no TargetDirectories.txt, and with MIN_EXECUTABLES a tree of the Ninja generator; a UNITS_FROM directory that holds no unit
+#     and one that is not there; a tree with eight of these, every one named in one run. What the check cannot read is refused
+#     with what to do, and without the advice on the options, which a unit or link line without them gets;
+#   - the options come from the module beside the check: a stand-in module that gives the mode no compile option, or no link
+#     option, is refused;
+#   - the usage, each refusal naming the parameter and the usage: no arguments, which names the three that are required; MIN_UNITS
+#     missing, zero and not a number; MIN_EXECUTABLES zero, empty and not a number; a MODE that is not a mode, OFF, an empty one and
+#     one in another case; a BUILD_DIR that is not a directory; and UNITS_FROM empty, with an empty entry and with a relative path.
+#
+# SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the script and must fail here.
+
+cmake_minimum_required(VERSION 4.0)
+
+foreach(var IN ITEMS SOURCE_DIR SCRATCH_DIR)
+    if(NOT ${var})
+        message(FATAL_ERROR "usage: cmake -DSOURCE_DIR=<repo> -DSCRATCH_DIR=<dir> -P check_sanitizer_coverage_fixtures.cmake")
+    endif()
+endforeach()
+set(script "${SOURCE_DIR}/checks/check_sanitizer_coverage.cmake")
+if(NOT EXISTS "${script}")
+    message(FATAL_ERROR "test_sanitizer_coverage: ${script} does not exist")
+endif()
+include("${SOURCE_DIR}/modules/build_tools_sanitizers.cmake")
+build_tools_get_sanitizer_flags(asan_compile asan_link asan OPTION_NAME MODE)
+if("${asan_compile}" STREQUAL "" OR "${asan_link}" STREQUAL "")
+    message(FATAL_ERROR "test_sanitizer_coverage: ${SOURCE_DIR}/modules/build_tools_sanitizers.cmake gives asan no compile option "
+                        "or no link option, so the trees would carry nothing")
+endif()
+
+file(REMOVE_RECURSE "${SCRATCH_DIR}")
+# A new name each run: on a container's bind mount of a host's files, a process that enters a directory removed and made again under
+# the same name can fail to read its working directory.
+string(RANDOM LENGTH 8 ALPHABET abcdefghijklmnopqrstuvwxyz0123456789 suffix)
+set(scratch "${SCRATCH_DIR}/run-${suffix}")
+set(sources "${scratch}/sources")
+file(MAKE_DIRECTORY "${sources}/app" "${sources}/dep" "${sources}/empty")
+set(failures "")
+set(cases 0)
+
+# json(<out> <text>): <text> as a JSON string, in its quotes, with each backslash, double quote, tab and line break escaped.
+function(json out text)
+    string(REPLACE "\\" "\\\\" text "${text}")
+    string(REPLACE "\"" "\\\"" text "${text}")
+    string(REPLACE "\t" "\\t" text "${text}")
+    string(REPLACE "\n" "\\n" text "${text}")
+    set(${out} "\"${text}\"" PARENT_SCOPE)
+endfunction()
+
+# tree(<name> [UNITS <n>] [LINKS <n>] [UNIT3 <text>] [LINK2 <text>] [NO_COMMAND] [NO_FILE] [NO_LINK_FILES]): writes the build tree
+# <scratch>/<name> and sets <name> to its path.
+#
+#   compile_commands.json   <n> units, 45 by default, written as CMake writes the file. Unit i is <sources>/app/u<i>.cpp, or
+#                           <sources>/dep/u<i>.cpp from unit 41 on. Its command carries asan's compile options two spaces apart,
+#                           among other arguments, a quoted define as CMake writes one among them; unit 7's options are a tab
+#                           and a line break apart. UNIT3 is unit 3's text in the options' place. NO_COMMAND gives unit 4 an
+#                           "arguments" array in place of its "command", and NO_FILE takes unit 5's "file" away.
+#   link.txt                one for each of <n> programs, 30 by default, in CMakeFiles/exe<j>.dir, with asan's link options;
+#                           program 3's line is broken over two lines, and LINK2 is program 2's text in the options' place. A static
+#                           library's, which archives, and a stale one of a target that is gone, which carries no option and has
+#                           -fno-sanitize=all. NO_LINK_FILES writes none, as the Ninja generator does.
+#   TargetDirectories.txt   the directories of the programs, of the library and of a target with no link.txt, and not the stale one.
+function(tree name)
+    cmake_parse_arguments(PARSE_ARGV 1 arg "NO_COMMAND;NO_FILE;NO_LINK_FILES" "UNITS;LINKS;UNIT3;LINK2" "")
+    set(units 45)
+    if(DEFINED arg_UNITS)
+        set(units ${arg_UNITS})
+    endif()
+    set(links 30)
+    if(DEFINED arg_LINKS)
+        set(links ${arg_LINKS})
+    endif()
+    set(dir "${scratch}/${name}")
+    file(MAKE_DIRECTORY "${dir}/CMakeFiles")
+    json(directory "${dir}")
+    set(define [["-DNOTE=\"a b\""]])
+
+    set(body "")
+    set(separator "")
+    foreach(i RANGE 1 ${units})
+        if(i GREATER 40)
+            set(source "${sources}/dep/u${i}.cpp")
+        else()
+            set(source "${sources}/app/u${i}.cpp")
+        endif()
+        if(i EQUAL 3 AND DEFINED arg_UNIT3)
+            set(options "${arg_UNIT3}")
+        elseif(i EQUAL 7)
+            list(JOIN asan_compile "\t\n  " options)
+        else()
+            list(JOIN asan_compile "  " options)
+        endif()
+        json(command "/usr/bin/c++    ${define} -O1 -g  ${options} -o CMakeFiles/app.dir/u${i}.cpp.o -c ${source}")
+        json(file "${source}")
+        json(output "CMakeFiles/app.dir/u${i}.cpp.o")
+        string(APPEND body "${separator}{\n  \"directory\": ${directory},\n")
+        if(i EQUAL 4 AND arg_NO_COMMAND)
+            json(compiler "/usr/bin/c++")
+            string(APPEND body "  \"arguments\": [${compiler}, \"-c\", ${file}],\n")
+        else()
+            string(APPEND body "  \"command\": ${command},\n")
+        endif()
+        if(NOT (i EQUAL 5 AND arg_NO_FILE))
+            string(APPEND body "  \"file\": ${file},\n")
+        endif()
+        string(APPEND body "  \"output\": ${output}\n}")
+        set(separator ",\n")
+    endforeach()
+    file(WRITE "${dir}/compile_commands.json" "[\n${body}\n]")
+
+    set(listed "")
+    list(JOIN asan_link "  " link_options)
+    foreach(j RANGE 1 ${links})
+        set(target_dir "${dir}/CMakeFiles/exe${j}.dir")
+        file(MAKE_DIRECTORY "${target_dir}")
+        string(APPEND listed "${target_dir}\n")
+        if(arg_NO_LINK_FILES)
+            continue()
+        endif()
+        set(options "${link_options}")
+        if(j EQUAL 2 AND DEFINED arg_LINK2)
+            set(options "${arg_LINK2}")
+        endif()
+        set(objects "CMakeFiles/exe${j}.dir/main.cpp.o -o bin/exe${j}  liblibrary.a")
+        if(j EQUAL 3)
+            file(WRITE "${target_dir}/link.txt" "/usr/bin/c++ -O1 -g\n  ${options}\t${objects}\n")
+        else()
+            file(WRITE "${target_dir}/link.txt" "/usr/bin/c++ -O1 -g  ${options} ${objects}\n")
+        endif()
+    endforeach()
+    file(MAKE_DIRECTORY "${dir}/CMakeFiles/library.dir" "${dir}/CMakeFiles/custom.dir")
+    string(APPEND listed "${dir}/CMakeFiles/library.dir\n${dir}/CMakeFiles/custom.dir\n")
+    if(NOT arg_NO_LINK_FILES)
+        file(WRITE "${dir}/CMakeFiles/library.dir/link.txt"
+             "/usr/bin/ar qc liblibrary.a  CMakeFiles/library.dir/library.cpp.o\n/usr/bin/ranlib liblibrary.a\n")
+        file(WRITE "${dir}/CMakeFiles/stale.dir/link.txt"
+             "/usr/bin/c++ -O1 -g -fno-sanitize=all CMakeFiles/stale.dir/main.cpp.o -o bin/stale\n")
+    endif()
+    file(WRITE "${dir}/CMakeFiles/TargetDirectories.txt" "${listed}")
+    set(${name} "${dir}" PARENT_SCOPE)
+endfunction()
+
+# run_case(<label> <want> <needles> [<arguments>...]): runs the script with <arguments>, each passed as one, and requires <want>,
+# PASS for an exit of 0 or FAIL for any other, and an output that says each of <needles>, a list, and does not say a needle that
+# starts with !. The output and the error output are read as one, with each run of white space as one space, as CMake wraps the
+# lines of an error.
+function(run_case label want needles)
+    set(arguments "")
+    if(ARGC GREATER 3)
+        math(EXPR last "${ARGC} - 1")
+        foreach(i RANGE 3 ${last})
+            string(REPLACE ";" "\\;" argument "${ARGV${i}}")
+            list(APPEND arguments "${argument}")
+        endforeach()
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" ${arguments} -P "${script}"
+                    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    string(REGEX REPLACE "[ \t\r\n]+" " " text "${out} ${err}")
+    math(EXPR n "${cases} + 1")
+    set(cases ${n} PARENT_SCOPE)
+    if(want STREQUAL "PASS" AND NOT rc EQUAL 0)
+        string(APPEND failures "\n  ${label}: refused (${rc}), want a pass: ${text}")
+    elseif(want STREQUAL "FAIL" AND rc EQUAL 0)
+        string(APPEND failures "\n  ${label}: passed, want a refusal: ${text}")
+    endif()
+    foreach(needle IN LISTS needles)
+        if(needle MATCHES "^!(.*)$")
+            string(FIND "${text}" "${CMAKE_MATCH_1}" at)
+            if(NOT at EQUAL -1)
+                string(APPEND failures "\n  ${label}: the output says '${CMAKE_MATCH_1}', want it not to: ${text}")
+            endif()
+        else()
+            string(FIND "${text}" "${needle}" at)
+            if(at EQUAL -1)
+                string(APPEND failures "\n  ${label}: the output does not say '${needle}': ${text}")
+            endif()
+        endif()
+    endforeach()
+    set(failures "${failures}" PARENT_SCOPE)
+endfunction()
+
+list(JOIN asan_compile " " compile_text)
+list(JOIN asan_link " " link_text)
+list(JOIN asan_compile "  " compile_default)
+list(JOIN asan_link "  " link_default)
+list(JOIN asan_compile ", " compile_list)
+list(JOIN asan_link ", " link_list)
+set(floors -DMIN_UNITS=40 -DMIN_EXECUTABLES=25)
+set(u1 "${sources}/app/u1.cpp")
+set(u3 "${sources}/app/u3.cpp")
+set(u4 "${sources}/app/u4.cpp")
+set(exe1 "link: CMakeFiles/exe1.dir/link.txt")
+set(exe2 "link: CMakeFiles/exe2.dir/link.txt")
+set(advice "build_tools_add_target_options")
+set(usage "usage: cmake -DBUILD_DIR=<dir> -DMODE=<asan|tsan> -DMIN_UNITS=<n> [-DMIN_EXECUTABLES=<n>]")
+
+# ── accepts ──────────────────────────────────────────────────────────────────
+tree(full)
+run_case("a tree that carries every option" PASS
+         "45 compile units carry ${compile_text}, 30 link lines carry ${link_text}, and none has -fno-sanitize="
+         "-DBUILD_DIR=${full}" -DMODE=asan ${floors})
+
+list(TRANSFORM asan_compile PREPEND "\"" OUTPUT_VARIABLE quoted)
+list(TRANSFORM quoted APPEND "\"")
+list(JOIN quoted " " unit3)
+list(TRANSFORM asan_link PREPEND "'" OUTPUT_VARIABLE quoted)
+list(TRANSFORM quoted APPEND "'")
+list(JOIN quoted " " link2)
+tree(quoted UNIT3 "${unit3}" LINK2 "${link2}")
+run_case("a unit and a link line with their options quoted" PASS "45 compile units carry"
+         "-DBUILD_DIR=${quoted}" -DMODE=asan ${floors})
+
+tree(off_quoted UNIT3 "${compile_default} \"-DNOTE=built without -fno-sanitize=all\""
+                LINK2 "${link_default} '-DNOTE=linked without -fno-sanitize=all'")
+run_case("a -fno-sanitize= inside a quoted argument, which is no such argument" PASS "and none has -fno-sanitize="
+         "-DBUILD_DIR=${off_quoted}" -DMODE=asan ${floors})
+
+tree(ninja NO_LINK_FILES)
+run_case("no MIN_EXECUTABLES, and a tree of the Ninja generator, which has no link.txt" PASS
+         "45 compile units carry ${compile_text} and none has -fno-sanitize=;the link side was not read"
+         "-DBUILD_DIR=${ninja}" -DMODE=asan -DMIN_UNITS=40)
+
+tree(bad_links LINK2 "-fno-sanitize=all")
+run_case("no MIN_EXECUTABLES, and link lines that lack the options, which are not read" PASS "the link side was not read"
+         "-DBUILD_DIR=${bad_links}" -DMODE=asan -DMIN_UNITS=40)
+
+run_case("UNITS_FROM directories that hold units, one with a trailing slash" PASS
+         "5 of the units are below ${sources}/dep;40 of the units are below ${sources}/app"
+         "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=${sources}/dep;${sources}/app/")
+
+# ── refuses ──────────────────────────────────────────────────────────────────
+run_case("the tree as tsan" FAIL "compile: ${u1}: no -fsanitize=thread;${exe1}: no -fsanitize=thread;${advice}"
+         "-DBUILD_DIR=${full}" -DMODE=tsan ${floors})
+
+set(k 0)
+foreach(option IN LISTS asan_compile)
+    math(EXPR k "${k} + 1")
+    set(rest ${asan_compile})
+    list(REMOVE_ITEM rest "${option}")
+    list(JOIN rest "  " unit3)
+    tree(unit_drop_${k} UNIT3 "${unit3}")
+    run_case("a unit without ${option}" FAIL "compile: ${u3}: no ${option};${advice}"
+             "-DBUILD_DIR=${unit_drop_${k}}" -DMODE=asan ${floors})
+endforeach()
+
+string(REPLACE "-fsanitize=address,undefined" "-fsanitize=address" unit3 "${compile_default}")
+tree(part UNIT3 "${unit3}")
+run_case("a unit with part of an option" FAIL "compile: ${u3}: no -fsanitize=address,undefined"
+         "-DBUILD_DIR=${part}" -DMODE=asan ${floors})
+
+tree(unit_off_after UNIT3 "${compile_default} -fno-sanitize=all")
+run_case("a unit with -fno-sanitize= after its options" FAIL "compile: ${u3}: has -fno-sanitize=all;${advice}"
+         "-DBUILD_DIR=${unit_off_after}" -DMODE=asan ${floors})
+
+tree(unit_off_before UNIT3 "-fno-sanitize=address ${compile_default}")
+run_case("a unit with -fno-sanitize= before its options" FAIL "compile: ${u3}: has -fno-sanitize=address"
+         "-DBUILD_DIR=${unit_off_before}" -DMODE=asan ${floors})
+
+tree(unit_inside UNIT3 "\"-DNOTE=built with ${compile_text} as its options\"")
+run_case("a unit whose options are only inside a quoted argument" FAIL "compile: ${u3}: no ${compile_list}"
+         "-DBUILD_DIR=${unit_inside}" -DMODE=asan ${floors})
+
+set(k 0)
+foreach(option IN LISTS asan_link)
+    math(EXPR k "${k} + 1")
+    set(rest ${asan_link} -Wl,-dead_strip)
+    list(REMOVE_ITEM rest "${option}")
+    list(JOIN rest "  " link2)
+    tree(link_drop_${k} LINK2 "${link2}")
+    run_case("a link line without ${option}" FAIL "${exe2}: no ${option};${advice}"
+             "-DBUILD_DIR=${link_drop_${k}}" -DMODE=asan ${floors})
+endforeach()
+
+tree(link_off LINK2 "${link_default} -fno-sanitize=all")
+run_case("a link line with -fno-sanitize=" FAIL "${exe2}: has -fno-sanitize=all" "-DBUILD_DIR=${link_off}" -DMODE=asan ${floors})
+
+tree(link_inside LINK2 "'-DNOTE=linked with ${link_text} as its options'")
+run_case("a link line whose option is only inside a quoted argument" FAIL "${exe2}: no ${link_list}"
+         "-DBUILD_DIR=${link_inside}" -DMODE=asan ${floors})
+
+tree(no_command NO_COMMAND)
+run_case("an entry with no \"command\"" FAIL "compile: ${u4}: no \"command\"" "-DBUILD_DIR=${no_command}" -DMODE=asan ${floors})
+
+tree(no_file NO_FILE)
+run_case("an entry with no \"file\", named by its index" FAIL "compile: entry 4: no \"file\""
+         "-DBUILD_DIR=${no_file}" -DMODE=asan ${floors})
+
+tree(few_units UNITS 39)
+run_case("one unit under the floor" FAIL "scanned only 39 compile units;want at least 40 (MIN_UNITS)"
+         "-DBUILD_DIR=${few_units}" -DMODE=asan ${floors})
+
+tree(few_links LINKS 24)
+run_case("one link line under the floor" FAIL "scanned only 24 link lines;want at least 25 (MIN_EXECUTABLES)"
+         "-DBUILD_DIR=${few_links}" -DMODE=asan ${floors})
+
+tree(no_database)
+file(REMOVE "${no_database}/compile_commands.json")
+run_case("no database, which is reported with what to do" FAIL
+         "1 problem, having read 0 compile units;${no_database}/compile_commands.json does not exist: configure the tree;!${advice}"
+         "-DBUILD_DIR=${no_database}" -DMODE=asan ${floors})
+
+tree(not_array)
+file(WRITE "${not_array}/compile_commands.json" "{\"directory\": \"${not_array}\"}\n")
+run_case("a database that is not an array" FAIL "compile_commands.json is not a JSON array;configure the tree again"
+         "-DBUILD_DIR=${not_array}" -DMODE=asan ${floors})
+
+tree(no_targets)
+file(REMOVE "${no_targets}/CMakeFiles/TargetDirectories.txt")
+run_case("no TargetDirectories.txt, which is reported with what to do" FAIL
+         "${no_targets}/CMakeFiles/TargetDirectories.txt does not exist: configure the tree;!${advice}"
+         "-DBUILD_DIR=${no_targets}" -DMODE=asan ${floors})
+
+run_case("with MIN_EXECUTABLES, a tree of the Ninja generator" FAIL "scanned only 0 link lines;as Ninja, is read without"
+         "-DBUILD_DIR=${ninja}" -DMODE=asan ${floors})
+
+run_case("a UNITS_FROM directory that holds no unit" FAIL "UNITS_FROM ${sources}/empty: it holds no unit of"
+         "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=${sources}/dep;${sources}/empty")
+
+run_case("a UNITS_FROM directory that is not there" FAIL "UNITS_FROM ${sources}/gone: it does not exist"
+         "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=${sources}/gone")
+
+list(GET asan_compile -1 dropped)
+set(rest ${asan_compile})
+list(REMOVE_ITEM rest "${dropped}")
+list(JOIN rest "  " unit3)
+tree(many UNIT3 "${unit3}" NO_COMMAND NO_FILE LINK2 "${link_default} -fno-sanitize=all")
+set(needles "8 problems" "compile: ${u3}: no ${dropped}" "compile: ${u4}: no \"command\"" "compile: entry 4: no \"file\""
+            "${exe2}: has -fno-sanitize=all" "scanned only 45 compile units" "scanned only 30 link lines"
+            "UNITS_FROM ${sources}/gone: it does not exist" "UNITS_FROM ${sources}/empty: it holds no unit")
+run_case("eight problems, every one named in one run" FAIL "${needles}"
+         "-DBUILD_DIR=${many}" -DMODE=asan -DMIN_UNITS=46 -DMIN_EXECUTABLES=31 "-DUNITS_FROM=${sources}/gone;${sources}/empty")
+
+# ── the options come from the module beside the check ────────────────────────
+# stand_in(<name> <compile> <link>): a copy of the script in <scratch>/<name>/checks, beside a module whose
+# build_tools_get_sanitizer_flags gives every mode <compile> and <link>. Sets <name> to the copy of the script.
+function(stand_in name compile link)
+    file(COPY "${script}" DESTINATION "${scratch}/${name}/checks")
+    file(WRITE "${scratch}/${name}/modules/build_tools_sanitizers.cmake"
+         "function(build_tools_get_sanitizer_flags compile_out link_out mode)\n"
+         "    set(\${compile_out} \"${compile}\" PARENT_SCOPE)\n"
+         "    set(\${link_out} \"${link}\" PARENT_SCOPE)\n"
+         "endfunction()\n")
+    set(${name} "${scratch}/${name}/checks/check_sanitizer_coverage.cmake" PARENT_SCOPE)
+endfunction()
+
+set(real_script "${script}")
+stand_in(no_compile_options "" "${asan_link}")
+set(script "${no_compile_options}")
+run_case("a module beside the check that gives the mode no compile option" FAIL
+         "gives the mode 'asan' no compile option or no link option" "-DBUILD_DIR=${full}" -DMODE=asan ${floors})
+stand_in(no_link_options "${asan_compile}" "")
+set(script "${no_link_options}")
+run_case("a module beside the check that gives the mode no link option" FAIL
+         "gives the mode 'asan' no compile option or no link option" "-DBUILD_DIR=${full}" -DMODE=asan ${floors})
+set(script "${real_script}")
+
+# ── the usage ────────────────────────────────────────────────────────────────
+run_case("no arguments" FAIL "BUILD_DIR is not set;MODE is not set;MIN_UNITS is not set;${usage}")
+run_case("MIN_UNITS missing" FAIL "MIN_UNITS is not set;${usage}" "-DBUILD_DIR=${full}" -DMODE=asan -DMIN_EXECUTABLES=25)
+foreach(value IN ITEMS 0 forty)
+    run_case("MIN_UNITS ${value}" FAIL "MIN_UNITS is '${value}', not a count of at least one;${usage}"
+             "-DBUILD_DIR=${full}" -DMODE=asan "-DMIN_UNITS=${value}" -DMIN_EXECUTABLES=25)
+endforeach()
+foreach(value IN ITEMS 0 "" twenty-five)
+    run_case("MIN_EXECUTABLES '${value}'" FAIL "MIN_EXECUTABLES is '${value}', not a count of at least one;${usage}"
+             "-DBUILD_DIR=${full}" -DMODE=asan -DMIN_UNITS=40 "-DMIN_EXECUTABLES=${value}")
+endforeach()
+foreach(mode IN ITEMS adress OFF "" ASAN)
+    run_case("MODE '${mode}'" FAIL "MODE is '${mode}', and the mode of a sanitizer tree is asan or tsan;${usage}"
+             "-DBUILD_DIR=${full}" "-DMODE=${mode}" ${floors})
+endforeach()
+run_case("a BUILD_DIR that is not a directory" FAIL "BUILD_DIR is '${scratch}/gone', which is not a directory;${usage}"
+         "-DBUILD_DIR=${scratch}/gone" -DMODE=asan ${floors})
+run_case("UNITS_FROM empty" FAIL "UNITS_FROM is empty;${usage}" "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=")
+run_case("UNITS_FROM with an empty entry" FAIL "has an empty entry;${usage}"
+         "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=${sources}/dep;")
+run_case("UNITS_FROM with a relative path" FAIL "UNITS_FROM names 'sources/dep', which is not an absolute path;${usage}"
+         "-DBUILD_DIR=${full}" -DMODE=asan ${floors} "-DUNITS_FROM=sources/dep")
+
+if(NOT failures STREQUAL "")
+    message(FATAL_ERROR "test_sanitizer_coverage: some of ${cases} cases failed:${failures}")
+endif()
+file(REMOVE_RECURSE "${SCRATCH_DIR}")
+message(STATUS "test_sanitizer_coverage: ok (${cases} cases)")

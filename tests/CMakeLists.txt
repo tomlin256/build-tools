@@ -153,3 +153,11 @@ add_test(NAME test_sanitizer_canary
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_canary
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sanitizer_canary_fixtures.cmake)
+
+# checks/check_sanitizer_coverage.cmake, over build trees that the test writes in the layouts of the Makefiles and Ninja generators,
+# so that it needs no sanitizer and no compiler.
+add_test(NAME test_sanitizer_coverage
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_coverage
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sanitizer_coverage_fixtures.cmake)
