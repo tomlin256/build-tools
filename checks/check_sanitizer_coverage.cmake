@@ -19,9 +19,12 @@
 #   - The compile side: compile_commands.json, whose units are those of every target, a static library's and a fetched
 #     dependency's included. Each entry must have a "file" and a "command", and the command must carry every compile option of the
 #     mode and no argument that starts with -fno-sanitize=, wherever it stands: one after the mode's options switches a sanitizer
-#     off while they are still on the command line. An entry with no "file" is named by its index, counted from 0. A link line
-#     cannot see a unit: a static library has none, and a program that links one carries the link options whether or not its units
-#     were compiled with the compile options.
+#     off while they are still on the command line. Each option must stay in effect, too: GCC and Clang take the last of an option
+#     and its negation, so for an option of the mode -fno-<flag> or -fno-<flag>=<value>, an argument -f<flag> or -f<flag>=<anything>
+#     after the option's last occurrence undoes it and is refused, as -fsanitize-recover=all after -fno-sanitize-recover=undefined
+#     is, and one before it is not. The negations are derived from the mode's options, with no list of them here. An entry with no
+#     "file" is named by its index, counted from 0. A link line cannot see a unit: a static library has none, and a program that
+#     links one carries the link options whether or not its units were compiled with the compile options.
 #   - The link side, read only when MIN_EXECUTABLES is given: the link.txt that the Makefiles generator writes for each target that
 #     CMakeFiles/TargetDirectories.txt lists, so that a directory left behind by a target that is gone is not read. A link.txt with
 #     no -o argument archives a static library and is passed over; every other is a link line, of a program or a shared library,
@@ -42,8 +45,8 @@
 # Every problem is reported in one run, each naming its unit, its link.txt or its directory, and then the check fails. What it
 # cannot read, a database that is not there or not in CMake's layout, a list of targets that is not there, or fewer units or link
 # lines than a floor, is reported with what to do: configure the tree, or name the right one; the advice on giving the options
-# follows only a unit or a link line that lacks them or has -fno-sanitize=. A pass says how many units and link lines it read, or
-# that it did not read the link side. A parameter that is missing or wrong is refused, each one named, with the usage.
+# follows only a unit or a link line that lacks them, has -fno-sanitize= or undoes one. A pass says how many units and link lines it
+# read, or that it did not read the link side. A parameter that is missing or wrong is refused, each one named, with the usage.
 #
 # BUILD_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a sanitizer tree's place
 # and must fail here.
@@ -118,9 +121,19 @@ function(arguments_of out command)
     set(${out} "${arguments}" PARENT_SCOPE)
 endfunction()
 
+# shown(<out> <arguments>): <arguments>, a list that arguments_of gave, as text for a report: joined with commas, and each ; [ and ]
+# written as itself again.
+function(shown out arguments)
+    list(JOIN arguments ", " text)
+    string(REPLACE "<semicolon>" ";" text "${text}")
+    string(REPLACE "<lbracket>" "[" text "${text}")
+    string(REPLACE "<rbracket>" "]" text "${text}")
+    set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
 # check_arguments(<name> <arguments> <option>...): appends to the caller's problems a line, naming <name>, for the options that
-# <arguments>, a list that arguments_of gave, does not hold, and one for the arguments in it that start with -fno-sanitize=, and
-# sets the caller's uninstrumented to TRUE where it appends one.
+# <arguments>, a list that arguments_of gave, does not hold; one for the arguments in it that start with -fno-sanitize=; and one for
+# each option that an argument after it undoes. It sets the caller's uninstrumented to TRUE where it appends a line.
 function(check_arguments name arguments)
     set(lacking "")
     foreach(option IN LISTS ARGN)
@@ -140,13 +153,34 @@ function(check_arguments name arguments)
         set(uninstrumented TRUE PARENT_SCOPE)
     endif()
     if(NOT off STREQUAL "")
-        list(JOIN off ", " text)
-        string(REPLACE "<semicolon>" ";" text "${text}")
-        string(REPLACE "<lbracket>" "[" text "${text}")
-        string(REPLACE "<rbracket>" "]" text "${text}")
+        shown(text "${off}")
         string(APPEND problems "  ${name}: has ${text}\n")
         set(uninstrumented TRUE PARENT_SCOPE)
     endif()
+    # GCC and Clang take the last of an option and its negation: an option -fno-<flag> or -fno-<flag>=<value> is undone by an
+    # argument -f<flag> or -f<flag>=<anything> after its last occurrence, and not by one before it.
+    foreach(option IN LISTS ARGN)
+        if(NOT option MATCHES "^-fno-([^=]+)")
+            continue()
+        endif()
+        set(flag "-f${CMAKE_MATCH_1}")
+        set(seen FALSE)
+        set(undoing "")
+        foreach(argument IN LISTS arguments)
+            string(FIND "${argument}" "${flag}=" at)
+            if(argument STREQUAL option)
+                set(seen TRUE)
+                set(undoing "")
+            elseif(seen AND (argument STREQUAL flag OR at EQUAL 0))
+                list(APPEND undoing "${argument}")
+            endif()
+        endforeach()
+        if(NOT undoing STREQUAL "")
+            shown(text "${undoing}")
+            string(APPEND problems "  ${name}: has ${text} after ${option}, undoing it\n")
+            set(uninstrumented TRUE PARENT_SCOPE)
+        endif()
+    endforeach()
     set(problems "${problems}" PARENT_SCOPE)
 endfunction()
 
@@ -265,10 +299,10 @@ if(NOT problems STREQUAL "")
     endif()
     set(advice "")
     if(uninstrumented)
-        string(CONCAT advice "Each unit must carry ${compile_text} and each link line ${link_text}, and none may have "
-                             "-fno-sanitize=, which switches a sanitizer off. A project gives the options to every target of its "
-                             "tree, the dependencies that it fetches included, with build_tools_add_target_options once its last "
-                             "target is made.")
+        string(CONCAT advice "Each unit must carry ${compile_text} and each link line ${link_text}; none may have -fno-sanitize=, "
+                             "which switches a sanitizer off, nor an argument after one of the options that undoes it. A project "
+                             "gives the options to every target of its tree, the dependencies that it fetches included, with "
+                             "build_tools_add_target_options once its last target is made.")
     endif()
     message(FATAL_ERROR "sanitizer coverage of ${build_dir}, mode '${MODE}': ${count} ${noun}, having read ${sides}:\n"
                         "${problems}${advice}")
@@ -277,7 +311,7 @@ set(status "sanitizer coverage of ${build_dir}, mode '${MODE}': ${units} compile
 if(DEFINED MIN_EXECUTABLES)
     string(APPEND status ", ${link_lines} link lines carry ${link_text},")
 endif()
-string(APPEND status " and none has -fno-sanitize=")
+string(APPEND status " and none has -fno-sanitize= or an argument that undoes one of them")
 set(index 0)
 foreach(dir IN LISTS from_dirs)
     string(APPEND status "; ${from_${index}} of the units are below ${dir}")
