@@ -143,3 +143,11 @@ add_test(NAME test_sanitizer_flags
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_flags
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sanitizer_flags.cmake)
+
+# checks/check_sanitizer_canary.cmake, run on stand-ins for a canary that the test writes: sh scripts that print and exit, so that
+# it needs no sanitizer.
+add_test(NAME test_sanitizer_canary_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/sanitizer_canary
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sanitizer_canary_fixtures.cmake)
