@@ -179,3 +179,11 @@ add_test(NAME test_tree_name_fixtures
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/tree_name_fixtures
         -DGENERATOR=${CMAKE_GENERATOR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_tree_name_fixtures.cmake)
+
+# checks/check_presets.cmake, over CMakePresets.json files and documents that the test writes, of the kinds of flywheel-dag,
+# cryptocogs and build-tools, a refusal for each rule among them; its R7 asks this host's cmake what each file lists.
+add_test(NAME test_presets_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/presets_fixtures
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_presets_fixtures.cmake)
