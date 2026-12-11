@@ -10,8 +10,10 @@
 # last component of its path.
 #
 # A project's root CMakeLists.txt calls build_tools_guard_tree before project() and at the top level only: a refused tree is then
-# left with no compiler detected, and a consumer's tree is the consumer's. Including this file defines the functions below and does
-# nothing else, and each of them works before project(). build-tools' test_platform (its tests/check_platform.cmake) holds them.
+# left with no compiler detected, and a consumer's tree is the consumer's. Including this file runs build_tools_copy.cmake, which
+# stops the configure where this copy of build-tools has no VERSION, or where another copy was included first and its
+# build_tools_platform.cmake is not, byte for byte, this one; then it defines the functions below and does nothing else. Each of
+# them works before project(). build-tools' test_platform (its tests/check_platform.cmake) holds them.
 #
 # build_tools_get_platform(<out> <system-name> <machine>)
 #
@@ -28,12 +30,14 @@
 #   and a project that has no sanitizer mode passes neither. The rules, in the order they are checked:
 #
 #     1. A name has the shape of a platform tree when it is an optional kind, then macos or linux, then a dash or the end of the
-#        name (release-linux-arm64, linux-x86_64, debug-macos). It must then be [<kind>-]<platform>, and anything after the
-#        architecture is free (release-linux-arm64-gcc13), so a truthful name for a variant passes. Any other name (build,
-#        scratch, cmake-build-debug, release-linuxbrew) claims no platform and is not examined; a kind is one word that starts
-#        with a letter, so 2025-macos-arm64 and cmake-build-linux-x86_64 are among them. Names are compared in lower case,
-#        because the filesystem of a container's bind mount is case-insensitive. The text names the platform that the name
-#        claims, read after its kind, and the name of the tree's own kind for this host.
+#        name (release-linux-arm64, linux-x86_64, debug-macos). It must then be [<kind>-]<platform>, followed by the end of the
+#        name or by a dash after which anything is free (release-linux-arm64-gcc13), so a truthful name for a variant passes;
+#        release-linux-arm64x and debug-macos-arm64.old are refused. Any other name (build, scratch, cmake-build-debug,
+#        release-linuxbrew, release-windows-x86_64) claims no platform and is not examined; a kind is a letter and then letters
+#        and digits, so 2025-macos-arm64, rel_dbg-linux-x86_64 and cmake-build-linux-x86_64 are among them. Names are compared
+#        in lower case, because a Mac's filesystem is case-insensitive, and so is a Mac folder that a container mounts. The text
+#        names the platform that the name claims, the OS after its kind and then what follows the OS's dash up to the next dash
+#        (macos-arm64.old), and the name of the tree's own kind for this host.
 #     2. A platform tree for this host whose kind is asan or tsan must be configured for that mode, compared exactly, as the
 #        option compares it: a tree named for a sanitizer that is not on runs its tests uninstrumented, and they pass for
 #        nothing. Without SANITIZE_OPTION the project has no sanitizer mode, and such a name is refused. Nothing else is required
@@ -55,8 +59,9 @@
 #   line, a preset or an earlier configure put in the cache, or nothing: pass it quoted, so that an empty one is still a value,
 #   the same as OFF. A call without RECORD is refused.
 #
-# The two that take SANITIZE refuse an argument that they do not know, a keyword with no value, and SANITIZE or SANITIZE_OPTION
-# without the other, naming the call's form. In a project's root CMakeLists.txt, with its copy of build-tools in cmake/shared:
+# The two that take SANITIZE refuse an argument that they do not know, a keyword with no value, SANITIZE or SANITIZE_OPTION
+# without the other, and an empty SANITIZE_OPTION, naming the call's form. In a project's root CMakeLists.txt, with its copy of
+# build-tools in cmake/shared:
 #
 #     if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 #         include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shared/modules/build_tools_platform.cmake)
@@ -66,13 +71,13 @@
 
 include("${CMAKE_CURRENT_LIST_DIR}/build_tools_copy.cmake")
 
-# _build_tools_sanitize_arguments(<caller> <call>)
+# _build_tools_check_arguments(<caller> <call>)
 #
 # Refuses what a call of <caller>, build_tools_check_tree_name or build_tools_guard_tree, gave that the function cannot use: an
-# argument that it does not know, a keyword with no value, and SANITIZE or SANITIZE_OPTION without the other, or with an empty
-# name. It reads the arg_ variables that the caller's cmake_parse_arguments set or removed, SANITIZE and SANITIZE_OPTION among its
-# keywords, so that no variable of an outer scope is taken for one of them. <call> is the caller's form, for the message.
-function(_build_tools_sanitize_arguments caller call)
+# argument that it does not know, a keyword with no value, SANITIZE or SANITIZE_OPTION without the other, and an empty
+# SANITIZE_OPTION. It reads the arg_ variables that the caller's cmake_parse_arguments set or removed, SANITIZE and SANITIZE_OPTION
+# among its keywords, so that no variable of an outer scope is taken for one of them. <call> is the caller's form, for the message.
+function(_build_tools_check_arguments caller call)
     # An empty argument that is no keyword's value is unparsed too: the variable is then defined, and empty.
     if(DEFINED arg_UNPARSED_ARGUMENTS)
         string(REPLACE ";" "' '" words "${arg_UNPARSED_ARGUMENTS}")
@@ -80,8 +85,12 @@ function(_build_tools_sanitize_arguments caller call)
     endif()
     if(DEFINED arg_KEYWORDS_MISSING_VALUES)
         list(GET arg_KEYWORDS_MISSING_VALUES 0 keyword)
-        message(FATAL_ERROR "${caller}: ${keyword} has no value; the call is ${call}, with the mode quoted, so that an empty one "
-                            "is a value")
+        # An empty mode, unquoted, is no argument, and leaves SANITIZE with no value: its refusal says to quote the mode.
+        set(hint "")
+        if(keyword STREQUAL "SANITIZE")
+            set(hint ", with the mode quoted, so that an empty one is a value")
+        endif()
+        message(FATAL_ERROR "${caller}: ${keyword} has no value; the call is ${call}${hint}")
     endif()
     if(DEFINED arg_SANITIZE AND NOT DEFINED arg_SANITIZE_OPTION)
         message(FATAL_ERROR "${caller}: SANITIZE needs SANITIZE_OPTION <option>, the name of the project's option that holds "
@@ -129,7 +138,7 @@ endfunction()
 function(build_tools_check_tree_name out name platform recorded)
     set(call "build_tools_check_tree_name(<out> <name> <platform> <recorded> [SANITIZE <mode> SANITIZE_OPTION <option>])")
     cmake_parse_arguments(PARSE_ARGV 4 arg "" "SANITIZE;SANITIZE_OPTION" "")
-    _build_tools_sanitize_arguments(build_tools_check_tree_name "${call}")
+    _build_tools_check_arguments(build_tools_check_tree_name "${call}")
     if("${platform}" STREQUAL "")
         message(FATAL_ERROR "build_tools_check_tree_name: the platform is empty; pass the host's, as build_tools_get_platform "
                             "spells it: ${call}")
@@ -143,8 +152,9 @@ function(build_tools_check_tree_name out name platform recorded)
     # Rule 1: a name with the shape of a platform tree claims a platform, and it must be this host's.
     if(lower MATCHES "^([a-z][a-z0-9]*-)?(macos|linux)(-|$)")
         if(NOT lower MATCHES "^([a-z][a-z0-9]*-)?${platform}(-|$)")
-            # The platform that the name claims: the OS after its kind, and the word after the OS, if there is one.
-            string(REGEX MATCH "^([a-z][a-z0-9]*-)?(macos|linux)(-([a-z0-9_]+))?" ignored "${lower}")
+            # The platform that the name claims: the OS after its kind, and what follows the OS's dash up to the next dash, if
+            # anything does.
+            string(REGEX MATCH "^([a-z][a-z0-9]*-)?(macos|linux)(-([^-]+))?" ignored "${lower}")
             set(kind "${CMAKE_MATCH_1}")
             set(claimed "${CMAKE_MATCH_2}")
             if(NOT "${CMAKE_MATCH_4}" STREQUAL "")
@@ -184,7 +194,7 @@ endfunction()
 function(build_tools_guard_tree)
     set(call "build_tools_guard_tree(RECORD <cache-entry> [SANITIZE <mode> SANITIZE_OPTION <option>])")
     cmake_parse_arguments(PARSE_ARGV 0 arg "" "RECORD;SANITIZE;SANITIZE_OPTION" "")
-    _build_tools_sanitize_arguments(build_tools_guard_tree "${call}")
+    _build_tools_check_arguments(build_tools_guard_tree "${call}")
     if("${arg_RECORD}" STREQUAL "")
         message(FATAL_ERROR "build_tools_guard_tree: needs RECORD <cache-entry>, the cache entry in which a tree records the "
                             "platform of its first configure: ${call}")
