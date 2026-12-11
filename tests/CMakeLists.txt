@@ -199,7 +199,7 @@ add_test(NAME test_presets
         -P ${PROJECT_SOURCE_DIR}/checks/check_presets.cmake)
 
 # build-tools' root guards its trees as checks/check_tree_name.cmake holds: the check configures it, with this tree's generator and
-# BUILD_TESTING off, into trees that it names for its cases, below this one.
+# compiler and BUILD_TESTING off, into trees that it names for its cases, below this one.
 add_test(NAME test_tree_name
     COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
@@ -207,5 +207,5 @@ add_test(NAME test_tree_name
         -DGENERATOR=${CMAKE_GENERATOR}
         -DRECORD=BUILD_TOOLS_TREE_PLATFORM
         -DKIND=debug
-        -DCONFIGURE_ARGS=-DBUILD_TESTING=OFF
+        "-DCONFIGURE_ARGS=-DBUILD_TESTING=OFF;-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
         -P ${PROJECT_SOURCE_DIR}/checks/check_tree_name.cmake)
