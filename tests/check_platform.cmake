@@ -1,6 +1,6 @@
 # check_platform.cmake — test_platform: build_tools_get_platform and build_tools_check_tree_name
 # (modules/build_tools_platform.cmake) over a table, the refusal of each call that the module's three functions cannot use, and
-# build_tools_guard_tree over trees of this host.
+# build_tools_guard_tree over trees of this host, in cmake -P scripts and in the configure of a stub root.
 #
 # Run by ctest as
 #
@@ -14,31 +14,42 @@
 # its working directory for CMAKE_BINARY_DIR, the host's system name and machine, and a cache that a -D on its command line writes
 # to as a configure's: so a child run in a directory named for a tree guards that tree on this host. The child gives
 # CMAKE_SOURCE_DIR a directory beside the tree, as a configure has. A refusal's output is read with each run of white space as one
-# space, since CMake wraps a long message.
+# space, since CMake wraps a long message. A cmake -P script keeps no cache, so what a refused configure leaves in its cache is read
+# from a stub root that this writes and configures with no language, the guard before project() as in a project's root: CMake
+# saves the cache of a configure that fails.
 #
 # What it holds:
 #
 #   - the platform: the six hosts Darwin arm64 and x86_64, Linux aarch64, x86_64 and AMD64, and Windows AMD64, each spelled
 #     <os>-<arch>; only the system name Darwin is macos, and any other system name and any other machine are lower-cased as they
-#     stand; an empty system name or machine, and an argument after the machine, are refused;
-#   - the tree names: the union of the rows of flywheel-dag's and cryptocogs' tables, whose projects have a sanitizer option, with
-#     an option of this test's own, EXAMPLE_SANITIZE; and rows of a project with no sanitizer option (NO_OPTION below), which
-#     refuses a platform tree whose kind is asan or tsan. A refusal is held to its whole text, which holds flywheel-dag's phrases
-#     ("is for <claimed>, but this host is <platform>", "first configured on <recorded>, but this host is <platform>", "the build
-#     directory "<name>" is named for the <mode> sanitizer, but <option> is '<mode>'"), the platform that a name claims, read
-#     after its kind, and the name of the tree's own kind for this host, and names no project. Rows that break two rules at once
-#     hold the order of the rules;
-#   - the calls: SANITIZE without SANITIZE_OPTION and the reverse, a keyword with no value, an empty SANITIZE_OPTION, an argument
-#     that a function does not know, an empty one, an empty platform, and build_tools_guard_tree without RECORD or with an empty
-#     one, are each refused, naming what is wrong and the call's form, and the script goes no further than the call; the two pure
-#     functions set <out>, an accepted tree's to empty over the value it had, and no other variable;
+#     stand; an empty system name or machine, and one argument or two after the machine, are refused;
+#   - the tree names, in a project with a sanitizer option, this test's EXAMPLE_SANITIZE, and in one with none (NO_OPTION below):
+#     truthful trees, with no kind, a kind of letters and digits, a word after a dash that follows the architecture, and in mixed
+#     case; names that claim no platform and are not examined, whatever the host: no OS of the two, an OS that runs on into a
+#     word, and a first word that is no kind (a digit first, an underscore, two words before the OS); names that claim another
+#     platform: another OS or architecture, an OS with no architecture or another word after it, an architecture followed by
+#     something other than a dash, and this host's platform after a second word; trees of this host whose kind is asan or tsan,
+#     configured for their mode, for none, for another, or for theirs in capitals, and in a project with no sanitizer option;
+#     trees not named for asan or tsan, of which nothing more is required, whatever their mode: kinds that only start or end like
+#     asan, another sanitizer's, and a sanitizer after the architecture; and trees that recorded this platform or another. A
+#     refusal is held to its whole text: the platform that a name claims, read after its kind and up to the next dash, the name
+#     of the tree's own kind for this host, and the mode quoted, with no project's name. Rows that break two rules at once hold
+#     the order of the rules;
+#   - the calls: SANITIZE without SANITIZE_OPTION, with a mode and with an empty one, and the reverse, a keyword with no value and
+#     two, the first of which is named, an empty SANITIZE_OPTION, an argument that a function does not know, two of them, an empty
+#     one, an empty platform, and build_tools_guard_tree without RECORD or with an empty one, are each refused, naming what is
+#     wrong and the call's form, and the script goes no further than the call; a refusal of SANITIZE with no value says to quote
+#     the mode, and that of another keyword does not; the two pure functions set <out>, an accepted tree's to empty over the value
+#     it had, and no other variable;
 #   - the guard, in a child run in a directory named for a tree: a truthful tree of this host passes and records this host's
 #     platform, INTERNAL, setting no other variable, and one whose record holds the platform keeps it; a tree named for the other
 #     architecture, one that recorded it, and an asan tree whose mode is off, another mode, or not given for want of a
 #     SANITIZE_OPTION, are refused with the text of their problem; the name is the tree's, not the source directory's, the record
-#     is the cache entry, whatever a variable of its name holds, and the mode is read as a root reads it, from a -D on the command
-#     line; a record that -D<entry>= left empty is written. What a refused configure leaves in its cache is not held here: a cmake
-#     -P script keeps no cache.
+#     is the cache entry, whatever a variable of its name holds, and the mode is the call's SANITIZE, which a root takes from a -D
+#     on the command line, not the option's cache entry; a record that -D<entry>= left empty is written, and one that
+#     -D<entry>=<platform> gave becomes INTERNAL;
+#   - a refused configure: the stub root, configured twice into a tree whose name claims nothing and whose cache recorded the
+#     other architecture, is refused each time before project(), and the cache keeps the record.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the module and must fail here.
 
@@ -184,21 +195,25 @@ accepted(asan-linux-arm64-gcc13 linux-arm64 "" asan)
 accepted(tsan-macos-arm64       macos-arm64 "" tsan)
 accepted(Asan-Linux-Arm64       linux-arm64 "" asan)
 accepted(ASAN-Linux-ARM64       linux-arm64 "" asan)
-# Nothing else is required of a sanitizer tree: a sanitizer in a tree that is not named for one, and a kind that only starts like a
-# sanitizer's, with the option and without one.
+# Nothing else is required of a sanitizer tree: a sanitizer in a tree that is not named for one; and, with the option and without
+# one, a kind that only starts or ends like a sanitizer's, another sanitizer's kind, and a sanitizer's name after the architecture.
 accepted(release-linux-arm64 linux-arm64 "" asan)
 accepted(debug-macos-arm64   macos-arm64 "" tsan)
 accepted(linux-arm64         linux-arm64 "" tsan)
-accepted(asanx-linux-arm64   linux-arm64 "" "")
-accepted(asanx-linux-arm64   linux-arm64 "" NO_OPTION)
+foreach(mode IN ITEMS "" NO_OPTION)
+    foreach(tree IN ITEMS asanx-linux-arm64 xasan-linux-arm64 ubsan-linux-arm64 release-linux-arm64-tsan-gcc13)
+        accepted("${tree}" linux-arm64 "" "${mode}")
+    endforeach()
+endforeach()
 
-# Names that claim no platform are not examined, whatever the host is, and a sanitizer's name is no exception. A kind is one word
-# that starts with a letter, so a name whose first word starts with a digit, or whose OS comes after two words, claims no platform.
+# Names that claim no platform are not examined, whatever the host is, and a sanitizer's name is no exception. The OS is macos or
+# linux, and a kind is a letter and then letters and digits, so a name whose first word starts with a digit or holds an underscore,
+# or whose OS comes after two words, claims no platform.
 foreach(host IN ITEMS linux-arm64 macos-arm64)
     foreach(mode IN ITEMS "" NO_OPTION)
         foreach(tree IN ITEMS build scratch vscode build-vscode build-asan cmake-build-debug release-linuxbrew asan tsan
-                              asan-scratch 2025-macos-arm64 2025-linux-x86_64 9lives-linux-arm64 9lives-macos-x86_64 2025-linux
-                              cmake-build-linux-x86_64 cmake-build-macos-arm64)
+                              asan-scratch release-windows-x86_64 2025-macos-arm64 2025-linux-x86_64 9lives-linux-arm64
+                              9lives-macos-x86_64 2025-linux rel_dbg-linux-x86_64 cmake-build-linux-x86_64 cmake-build-macos-arm64)
             accepted("${tree}" ${host} "" "${mode}")
         endforeach()
     endforeach()
@@ -216,6 +231,8 @@ claim_refused(linux-x86_64          linux-arm64 "" "" linux-x86_64  linux-arm64)
 claim_refused(debug-macos-arm64     linux-arm64 "" "" macos-arm64   debug-linux-arm64)
 claim_refused(release-linux-aarch64 linux-arm64 "" "" linux-aarch64 release-linux-arm64)
 claim_refused(release-linux-arm64x  linux-arm64 "" "" linux-arm64x  release-linux-arm64)
+# What follows the architecture is free only after a dash, and the claim is read up to the next dash.
+claim_refused(debug-macos-arm64.old macos-arm64 "" "" macos-arm64.old debug-macos-arm64)
 claim_refused(Release-Linux-X86_64  linux-arm64 "" "" linux-x86_64  release-linux-arm64)
 claim_refused(release-linux-arm64   macos-arm64 "" "" linux-arm64   release-macos-arm64)
 claim_refused(debug-macos-arm64     macos-x86_64 "" NO_OPTION macos-arm64 debug-macos-x86_64)
@@ -229,6 +246,10 @@ claim_refused(linuxdev-macos-arm64 linux-arm64 "" "" macos-arm64  linuxdev-linux
 claim_refused(release-linux      linux-arm64 "" "" linux      release-linux-arm64)
 claim_refused(release-linux-asan linux-arm64 "" "" linux-asan release-linux-arm64)
 claim_refused(linux              linux-arm64 "" "" linux      linux-arm64)
+# A kind is one word, and the claim follows it: the OS, and after the OS's dash what comes before the next one. This host's
+# platform later in the name does not make the claim this host's.
+claim_refused(debug-linux-macos-arm64       linux-arm64 "" "" linux-macos debug-linux-arm64)
+claim_refused(debug-macos-arm64-linux-arm64 linux-arm64 "" "" macos-arm64 debug-linux-arm64)
 # The platform is the first rule: a sanitizer tree for another platform is refused for that, with its mode, without it and with no
 # option, and so is a tree that also recorded another platform.
 claim_refused(asan-linux-x86_64 linux-arm64 ""          asan      linux-x86_64 asan-linux-arm64)
@@ -361,9 +382,11 @@ function(passes label tree arguments seed call want_record want_changed want_res
     set(failures "${failures}" PARENT_SCOPE)
 endfunction()
 
-# refused(<label> <tree> <arguments> <seed> <call> <needle>...): the call stops the child, which goes no further, and the refusal
-# says each needle.
+# refused(<label> <tree> <arguments> <seed> <call> <needle>... [WITHOUT <text>...]): the call stops the child, which goes no
+# further, and the refusal says each needle and none of the texts after WITHOUT. The arguments are read with PARSE_ARGV, so that a
+# needle that holds a semicolon is one needle.
 function(refused label tree arguments seed call)
+    cmake_parse_arguments(PARSE_ARGV 5 arg "" "" "WITHOUT")
     run_child("${tree}" "${arguments}" "${seed}" "${call}")
     math(EXPR n "${cases} + 1")
     set(cases ${n} PARENT_SCOPE)
@@ -373,10 +396,16 @@ function(refused label tree arguments seed call)
         if(r_went_on)
             string(APPEND failures "\n  ${label}: the script went on past the call, which must stop it: ${r_text}")
         endif()
-        foreach(needle IN LISTS ARGN)
+        foreach(needle IN LISTS arg_UNPARSED_ARGUMENTS)
             string(FIND "${r_text}" "${needle}" at)
             if(at EQUAL -1)
                 string(APPEND failures "\n  ${label}: the refusal does not say '${needle}': ${r_text}")
+            endif()
+        endforeach()
+        foreach(unwanted IN LISTS arg_WITHOUT)
+            string(FIND "${r_text}" "${unwanted}" at)
+            if(NOT at EQUAL -1)
+                string(APPEND failures "\n  ${label}: the refusal says '${unwanted}', which it must not: ${r_text}")
             endif()
         endforeach()
     endif()
@@ -402,18 +431,26 @@ refused("build_tools_get_platform, an argument after the machine" scratch "" "" 
         "build_tools_get_platform: unknown argument 'x'" "${platform_form}")
 refused("build_tools_get_platform, an empty argument after the machine" scratch "" ""
         [[build_tools_get_platform(result Darwin arm64 "")]] "build_tools_get_platform: unknown argument ''" "${platform_form}")
+refused("build_tools_get_platform, two arguments after the machine" scratch "" ""
+        [[build_tools_get_platform(result Darwin arm64 x y)]] "build_tools_get_platform: unknown argument 'x' 'y'"
+        "${platform_form}")
 
 set(check "build_tools_check_tree_name(result release-linux-arm64 linux-arm64 \"\"")
 refused("build_tools_check_tree_name, SANITIZE without SANITIZE_OPTION" scratch "" "" "${check} SANITIZE \"asan\")"
         "build_tools_check_tree_name: ${needs_option}" "${check_form}")
+refused("build_tools_check_tree_name, an empty SANITIZE without SANITIZE_OPTION" scratch "" "" "${check} SANITIZE \"\")"
+        "build_tools_check_tree_name: ${needs_option}" "${check_form}")
 refused("build_tools_check_tree_name, SANITIZE_OPTION without SANITIZE" scratch "" ""
         "${check} SANITIZE_OPTION EXAMPLE_SANITIZE)" "build_tools_check_tree_name: ${needs_mode}" "${check_form}")
-# An empty mode, unquoted, is no argument, and leaves SANITIZE with no value.
+# An empty mode, unquoted, is no argument, and leaves SANITIZE with no value: its refusal alone says to quote the mode.
 refused("build_tools_check_tree_name, an unquoted empty mode" scratch "" ""
         "${check} SANITIZE \${EXAMPLE_SANITIZE} SANITIZE_OPTION EXAMPLE_SANITIZE)"
         "build_tools_check_tree_name: SANITIZE has no value; the call is ${check_form}, ${quoted}")
 refused("build_tools_check_tree_name, SANITIZE_OPTION with no value" scratch "" "" "${check} SANITIZE \"asan\" SANITIZE_OPTION)"
-        "build_tools_check_tree_name: SANITIZE_OPTION has no value; the call is ${check_form}")
+        "build_tools_check_tree_name: SANITIZE_OPTION has no value; the call is ${check_form}" WITHOUT "${quoted}")
+# Of two keywords with no value, the refusal names the first.
+refused("build_tools_check_tree_name, two keywords with no value" scratch "" "" "${check} SANITIZE SANITIZE_OPTION)"
+        "build_tools_check_tree_name: SANITIZE has no value; the call is ${check_form}, ${quoted}")
 refused("build_tools_check_tree_name, an empty SANITIZE_OPTION" scratch "" "" "${check} SANITIZE \"asan\" SANITIZE_OPTION \"\")"
         "build_tools_check_tree_name: ${empty_option}" "${check_form}")
 refused("build_tools_check_tree_name, an argument that it does not know" scratch "" ""
@@ -473,21 +510,31 @@ refused("build_tools_guard_tree, no RECORD and a mode" "debug-${host}" "" "" "bu
 refused("build_tools_guard_tree, an empty RECORD" "debug-${host}" "" "" [[build_tools_guard_tree(RECORD "")]]
         "build_tools_guard_tree: needs RECORD <cache-entry>" "${guard_form}")
 refused("build_tools_guard_tree, RECORD with no value" "debug-${host}" "" "" "build_tools_guard_tree(RECORD)"
-        "build_tools_guard_tree: RECORD has no value; the call is ${guard_form}")
+        "build_tools_guard_tree: RECORD has no value; the call is ${guard_form}" WITHOUT "${quoted}")
 refused("build_tools_guard_tree, SANITIZE without SANITIZE_OPTION" "debug-${host}" "" "" "${guard} SANITIZE \"asan\")"
+        "build_tools_guard_tree: ${needs_option}" "${guard_form}")
+refused("build_tools_guard_tree, an empty SANITIZE without SANITIZE_OPTION" "debug-${host}" "" "" "${guard} SANITIZE \"\")"
         "build_tools_guard_tree: ${needs_option}" "${guard_form}")
 refused("build_tools_guard_tree, SANITIZE_OPTION without SANITIZE" "debug-${host}" "" ""
         "${guard} SANITIZE_OPTION EXAMPLE_SANITIZE)" "build_tools_guard_tree: ${needs_mode}" "${guard_form}")
 refused("build_tools_guard_tree, an argument that it does not know" "debug-${host}" "" "" "${guard} EXTRA)"
         "build_tools_guard_tree: unknown argument 'EXTRA'; the call is ${guard_form}")
+refused("build_tools_guard_tree, two arguments that it does not know" "debug-${host}" "" "" "${guard} A B)"
+        "build_tools_guard_tree: unknown argument 'A' 'B'; the call is ${guard_form}")
 
 passes("the guard, a truthful tree" "debug-${host}" "" "" "${guard})" "${host}|INTERNAL" EXAMPLE_TREE_PLATFORM "")
 passes("the guard, a tree that recorded this host" scratch "" "set(EXAMPLE_TREE_PLATFORM ${host} CACHE INTERNAL \"\")"
        "${guard})" "${host}|INTERNAL" "" "")
 passes("the guard, a record that -D left empty" scratch "-DEXAMPLE_TREE_PLATFORM=" "" "${guard})" "${host}|INTERNAL"
        EXAMPLE_TREE_PLATFORM "")
+# -D gives an entry no type, and the guard gives it INTERNAL.
+passes("the guard, a record of this host that -D gave" scratch "-DEXAMPLE_TREE_PLATFORM=${host}" "" "${guard})"
+       "${host}|INTERNAL" "" "")
 passes("the guard, an asan tree with the mode" "asan-${host}" "-DEXAMPLE_SANITIZE=asan" "" "${guard} ${with_mode}"
        "${host}|INTERNAL" EXAMPLE_TREE_PLATFORM "")
+# The mode is SANITIZE's, not what the cache holds for the option.
+passes("the guard, an asan tree with the mode that SANITIZE gives and no -D" "asan-${host}" "" ""
+       "${guard} SANITIZE \"asan\" SANITIZE_OPTION EXAMPLE_SANITIZE)" "${host}|INTERNAL" EXAMPLE_TREE_PLATFORM "")
 
 claim_text(want "debug-${other}" "${host}" "${other}" "debug-${host}")
 refused("the guard, a tree named for the other architecture" "debug-${other}" "" "" "${guard})" "${want}")
@@ -504,6 +551,41 @@ mode_text(want "asan-${host}" asan tsan)
 refused("the guard, an asan tree with another mode" "asan-${host}" "-DEXAMPLE_SANITIZE=tsan" "" "${guard} ${with_mode}" "${want}")
 no_option_text(want "asan-${host}" asan)
 refused("the guard, an asan tree with no SANITIZE_OPTION" "asan-${host}" "-DEXAMPLE_SANITIZE=asan" "" "${guard})" "${want}")
+
+# ── a refused configure ──────────────────────────────────────────────────────
+# CMake saves the cache of a configure that fails, so a guard that wrote the record, or removed it, before it refused would accept
+# the next configure of the tree. The stub root has the guard before project(), as a project's root has it, and no language; the
+# tree's name claims nothing, and its cache holds the record that the guard writes on the other architecture. Each of two
+# configures must be refused before project(), and leave the record as it was.
+set(stub "${scratch}/stub")
+file(WRITE "${stub}/CMakeLists.txt" "cmake_minimum_required(VERSION 4.0)\ninclude(\"${module}\")\n"
+                                    "build_tools_guard_tree(RECORD EXAMPLE_TREE_PLATFORM)\nproject(x LANGUAGES NONE)\n")
+set(tree "${scratch}/stub-trees/scratch")
+set(kept "EXAMPLE_TREE_PLATFORM:INTERNAL=${other}")
+file(WRITE "${tree}/CMakeCache.txt" "${kept}\n")
+record_text(want scratch "${host}" "${other}")
+foreach(attempt IN ITEMS first second)
+    set(label "the guard, the ${attempt} configure of a stub root in a tree that recorded the other architecture")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -S "${stub}" -B "${tree}" RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    string(REGEX REPLACE "[ \t\r\n]+" " " flat "${out} ${err}")
+    file(STRINGS "${tree}/CMakeCache.txt" record REGEX "^EXAMPLE_TREE_PLATFORM:")
+    file(STRINGS "${tree}/CMakeCache.txt" project_name REGEX "^CMAKE_PROJECT_NAME:")
+    math(EXPR cases "${cases} + 1")
+    if(rc EQUAL 0)
+        string(APPEND failures "\n  ${label}: passed, want a refusal")
+    else()
+        string(FIND "${flat}" "${want}" at)
+        if(at EQUAL -1)
+            string(APPEND failures "\n  ${label}: the refusal does not say '${want}': ${flat}")
+        endif()
+        if(NOT "${project_name}" STREQUAL "")
+            string(APPEND failures "\n  ${label}: project() ran, and the cache holds ${project_name}")
+        endif()
+    endif()
+    if(NOT "${record}" STREQUAL "${kept}")
+        string(APPEND failures "\n  ${label}: the cache holds '${record}', want '${kept}'")
+    endif()
+endforeach()
 
 if(NOT failures STREQUAL "")
     message(FATAL_ERROR "test_platform failed:${failures}")
