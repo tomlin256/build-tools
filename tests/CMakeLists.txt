@@ -187,3 +187,25 @@ add_test(NAME test_presets_fixtures
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/presets_fixtures
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_presets_fixtures.cmake)
+
+# build-tools' CMakePresets.json has the shape that checks/check_presets.cmake holds, for its one kind, debug; README.md names only
+# its visible configure presets, and runs no command on build itself.
+add_test(NAME test_presets
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DHOST_SYSTEM_NAME=${CMAKE_HOST_SYSTEM_NAME}
+        -DKINDS=debug:Debug
+        -DDOCS=README.md
+        -P ${PROJECT_SOURCE_DIR}/checks/check_presets.cmake)
+
+# build-tools' root guards its trees as checks/check_tree_name.cmake holds: the check configures it, with this tree's generator and
+# BUILD_TESTING off, into trees that it names for its cases, below this one.
+add_test(NAME test_tree_name
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/tree_name
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -DRECORD=BUILD_TOOLS_TREE_PLATFORM
+        -DKIND=debug
+        -DCONFIGURE_ARGS=-DBUILD_TESTING=OFF
+        -P ${PROJECT_SOURCE_DIR}/checks/check_tree_name.cmake)
