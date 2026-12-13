@@ -47,10 +47,10 @@
 #       check cannot read fails it, so that a change in how CMake lays the listing out is not read as a listing of nothing.
 #   R8  each file of DOCS, a path relative to SOURCE_DIR, names only visible configure presets, as --preset <name>, --preset=<name>
 #       and build/<name>, and no command in it works in build itself: -B build, -Bbuild, -B ./build, --build build, --install build,
-#       --test-dir build and cd build, with build quoted or not, and with or without a / after it. build/<name> is read where build
-#       starts a word or follows a /, since <checkout>/build/<name> names a tree of the checkout too: rebuild/cache names no tree,
-#       and out/build/x64-Debug names x64-Debug, a tree that no preset defines, which R8 refuses. A tree at build/ is one that no
-#       preset defines, which the guard lets through, because its name claims no platform.
+#       --test-dir build and cd build, where cd starts a word, with build quoted or not, and with or without a / after it.
+#       build/<name> is read where build starts a word or follows a /, since <checkout>/build/<name> names a tree of the checkout
+#       too: rebuild/cache names no tree, and out/build/x64-Debug names x64-Debug, a tree that no preset defines, which R8 refuses.
+#       A tree at build/ is one that no preset defines, which the guard lets through, because its name claims no platform.
 #
 # R2 to R6 hold each preset of the shape to the members that its place gives it, and $comment, which any preset may hold (below);
 # each other member is a problem that names the preset and the member:
@@ -793,8 +793,9 @@ endif()
 # ── R8: the documents ────────────────────────────────────────────────────────
 # A document is read line by line, so that each problem names its line. CMake's regex has no lookahead and no \b, so a command on
 # build itself is the command or flag, build, quoted or not, with an optional ./ before it and / after it, and then anything that
-# does not continue a path or the end of the line: --build build/debug-macos-arm64 is not one, and neither is cd build-gcc.
-set(flags      "-B *"       "--build +" "--install +" "--test-dir +" "cd +")
+# does not continue a path or the end of the line: --build build/debug-macos-arm64 is not one, and neither is cd build-gcc. cd is
+# read where it starts a word, as build/<name> is below, so that abcd build is not one either.
+set(flags      "-B *"       "--build +" "--install +" "--test-dir +" "(^|[^A-Za-z0-9_.-])cd +")
 set(flag_texts "-B"         "--build"   "--install"   "--test-dir"   "cd")
 set(verbs      "configures" "builds"    "installs"    "tests"        "enters")
 foreach(doc IN LISTS docs)

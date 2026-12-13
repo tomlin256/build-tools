@@ -20,8 +20,9 @@
 #     option and a README; flywheel-dag's file with an inherits written as an array of one and in another order, a display name
 #     that holds a ; and a [, a description, a hidden preset that nothing inherits and test settings of the project's own in base,
 #     and beside a developer's CMakeUserPresets.json, whose presets cmake lists too; the file at version 10 with a $comment at its
-#     top, in a preset of each place in the shape, and within a condition, output and execution; and a kind whose mode is OFF. A
-#     pass says how many kinds and hosts it held and which documents it read;
+#     top, in a preset of each place in the shape, and within a condition, output and execution; a README with a word that ends in
+#     cd before build (abcd build); and a kind whose mode is OFF. A pass says how many kinds and hosts it held and which documents
+#     it read;
 #   - refuses, naming the rule and the preset, or the document and the line, a file that breaks a rule: for R1 version 2, "3", 3.5
 #     and none, and an include; for R2 base missing, visible, with another binaryDir, with cacheVariables and inheriting; for R3 a
 #     host preset missing, visible, with another condition, notEquals among them, a binaryDir, cacheVariables or a parent; for R4 a
@@ -368,6 +369,11 @@ set_member(j test "debug-${this_host}" "\$comment" "\"this host's debug tree\"")
 write_tree(comments "${j}" "${fd_readme}")
 expect(pass "notes in \$comment, from version 10" "R1 to R7 hold"
        "-DSOURCE_DIR=${scratch}/comments" "${host_arg}" "-DKINDS=${fd_kinds}" -DSANITIZE_OPTION=EXAMPLE_SANITIZE -DDOCS=README.md)
+
+# R8 reads cd where it starts a word: a word that ends in cd before build enters nothing.
+write_tree(word_cd "${fd_json}" "${fd_readme}The tools build with `make -C tools/abcd build`.\n")
+expect(pass "a word that ends in cd before build" "R1 to R7 hold"
+       "-DSOURCE_DIR=${scratch}/word_cd" "${host_arg}" "-DKINDS=${fd_kinds}" -DSANITIZE_OPTION=EXAMPLE_SANITIZE -DDOCS=README.md)
 
 # ── R1: the version ──────────────────────────────────────────────────────────
 string(JSON j SET "${fd_json}" version 2)
