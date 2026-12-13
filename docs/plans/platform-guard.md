@@ -1,6 +1,6 @@
 # Platform guard: one copy, in build-tools, that build-tools takes too
 
-**Status: Approved (2026-12-09).**
+**Status: Done (2026-12-13).** Approved on 2026-12-09.
 
 Closes [build-tools#2](https://github.com/tomlin256/build-tools/issues/2).
 
@@ -269,5 +269,19 @@ and what the reviews added:
   - A configure of `build/debug-linux-arm64` on the Mac stops at the guard, with no compiler detected, and names
     `debug-macos-arm64`. `build/debug-macos-arm64` recorded `macos-arm64` on its next configure.
   - `README.md` passed the README rule unchanged.
+
+- **Step 5** (`b679e3e`, tag `v0.4.0`): the README lists the module and the two checks. The CI run dispatched on the
+  tag passed. The README names its example trees without `build/` before them, since its own presets check reads it.
+- **Step 6** (flywheel-dag `73c36db`, `eef49cc`, `958cb15`, flywheel-dag#108): as planned. Mac: relwithdebinfo 144 of
+  144 with the clang-tidy gate on, asan 95 of 95, tsan 94 of 94; `ubuntu-dev`: relwithdebinfo 144 of 144 with the gate
+  on, the benchmark's invariants the same, asan 96 of 96, tsan 94 of 94. Each tree lost `test_platform_name` only.
+  Every tree on disk passes the copy's guard with its name, record and mode on its own host. `CMakePresets.json` and
+  `README.md` did not change.
+- **Step 7** (cryptocogs `4f9bb64`, `d55fdd6`, `91cc9b9`, cryptocogs#115): as planned. The listings, and every visible
+  preset's resolved values on the three hosts, are the same before and after, on the Mac and in `ubuntu-dev`. Mac:
+  release 817 of 817, debug 817 of 817, asan 820 of 820, tsan 819 of 819; `ubuntu-dev`: release, asan and tsan the
+  same, clang-tidy 120 of 120. Every tree on disk passes the copy's guard on its own host, and kept its record. The
+  presets check found 79 problems in the file before the rewrite, all of the shape of its build and test presets.
+- **Step 8:** build-tools#2 is closed with a comment that names the release and the commits.
 
 Issues opened along the way: build-tools#10, a check's line numbers after a line that ends in a backslash.
