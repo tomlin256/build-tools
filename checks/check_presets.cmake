@@ -16,11 +16,12 @@
 # Linux hosts are listed on any Linux host, and the guard is what refuses the wrong one.
 #
 # The hosts are what build_tools_get_platform spells for Darwin arm64, Linux aarch64 and Linux x86_64: macos-arm64, linux-arm64 and
-# linux-x86_64. KINDS is the project's table of kinds, each <kind>:<build-type>[:<mode>]. A kind is spelled as the guard reads one,
-# one lower-case word, a letter and then letters and digits, and is not base; a build type is one word, as Debug. A mode is one that
-# build_tools_get_sanitizer_flags (modules/build_tools_sanitizers.cmake of the copy of build-tools that holds this script) accepts,
-# and needs SANITIZE_OPTION, the name of the project's option that holds it. A kind named asan or tsan has that mode, since the guard
-# refuses a tree of that name that is not configured for it.
+# linux-x86_64. HOST_SYSTEM_NAME is the system of the host that runs the check, as CMAKE_HOST_SYSTEM_NAME spells it: Darwin or
+# Linux, the systems of those hosts. KINDS is the project's table of kinds, each <kind>:<build-type>[:<mode>]. A kind is spelled as
+# the guard reads one, one lower-case word, a letter and then letters and digits, and is not base; a build type is one word, as
+# Debug. A mode is one that build_tools_get_sanitizer_flags (modules/build_tools_sanitizers.cmake of the copy of build-tools that
+# holds this script) accepts, and needs SANITIZE_OPTION, the name of the project's option that holds it. A kind named asan or tsan
+# has that mode, since the guard refuses a tree of that name that is not configured for it.
 #
 # The rules:
 #
@@ -30,24 +31,56 @@
 #   R3  each host has a hidden configure preset of its name whose condition is ${hostSystemName} equals the host's system name
 #       (Darwin, Linux); it sets no binaryDir and no cacheVariables, and inherits nothing.
 #   R4  each kind has a hidden configure preset of its name, which sets CMAKE_BUILD_TYPE to the kind's build type and, for a kind with
-#       a mode, SANITIZE_OPTION to the mode, and nothing else: no other cache variable, and no member but name, hidden and
-#       cacheVariables. A tree is what its name says, and CI and a developer add their own flags on the command line.
+#       a mode, SANITIZE_OPTION to the mode, and nothing else: no other cache variable. A tree is what its name says, and CI and a
+#       developer add their own flags on the command line.
 #   R5  the visible configure presets are exactly the pairs <kind>-<host>, and no two configure presets share a name; each pair
 #       inherits base, its kind and its host, in any order, and nothing else, and sets no binaryDir and no cacheVariables of its own.
 #   R6  each pair has a visible build preset and a visible test preset of its name, which name it as configurePreset and inherit
 #       their host's preset of the same section and nothing else; no other build or test preset is visible, and no two presets of a
 #       section share a name. Each host has a hidden build preset and a hidden test preset of its name, with R3's condition, and
-#       its test preset inherits base and nothing else. The test preset base is hidden and sets output.outputOnFailure to true,
-#       execution.timeout to 120 and execution.noTestsAction to error, so that a test that hangs fails and a preset that finds no
-#       tests is no pass; no other test preset sets output or execution.
+#       its test preset inherits base and nothing else. The test preset base is hidden, inherits nothing, and sets
+#       output.outputOnFailure to true, execution.timeout to 120 and execution.noTestsAction to error, so that a test that hangs
+#       fails and a preset that finds no tests is no pass; no other test preset sets output or execution.
 #   R7  of the presets that the file defines, cmake --list-presets=all lists, in each of the three sections, exactly the pairs whose
 #       host's system name is HOST_SYSTEM_NAME, so that CMake agrees with the text of R3 and R6. CMake lists the presets of a
 #       developer's own CMakeUserPresets.json too, and those are theirs: R7 holds none of them. A line of its listing that this
 #       check cannot read fails it, so that a change in how CMake lays the listing out is not read as a listing of nothing.
 #   R8  each file of DOCS, a path relative to SOURCE_DIR, names only visible configure presets, as --preset <name>, --preset=<name>
-#       and build/<name>, and no command in it configures, builds, installs or tests build itself: -B build, -Bbuild, -B ./build,
-#       --build build, --install build and --test-dir build, with or without a / after build. A tree at build/ is one that no preset
-#       defines, which the guard lets through, because its name claims no platform.
+#       and build/<name>, and no command in it works in build itself: -B build, -Bbuild, -B ./build, --build build, --install build,
+#       --test-dir build and cd build, with build quoted or not, and with or without a / after it. build/<name> is read where build
+#       starts a word or follows a /, since <checkout>/build/<name> names a tree of the checkout too: rebuild/cache names no tree,
+#       and out/build/x64-Debug names x64-Debug, a tree that no preset defines, which R8 refuses. A tree at build/ is one that no
+#       preset defines, which the guard lets through, because its name claims no platform.
+#
+# R2 to R6 hold each preset of the shape to the members that its place gives it, and $comment, which any preset may hold (below);
+# each other member is a problem that names the preset and the member:
+#
+#   base, of the configure presets       name, hidden, binaryDir
+#   a kind preset                        name, hidden, cacheVariables
+#   a host's configure preset            name, hidden, condition
+#   a host's build preset                name, hidden, condition
+#   a host's test preset                 name, hidden, condition, inherits
+#   base, of the test presets            name, hidden, output, execution
+#   a pair's configure preset            name, inherits, displayName, description
+#   a pair's build and test presets      name, inherits, configurePreset, displayName, description
+#
+# and a pair's hidden, where it has one, is false. Any other member is a setting that CMake passes to the presets that inherit it, or
+# one that changes what its own preset does: an environment or a toolchainFile in base or a host preset would make trees that their
+# names do not describe, which the guard cannot see, and a filter in a test preset or targets in a build preset would have it do less
+# than its tree holds. CMake passes on no displayName and no description: a pair may carry them, since the listing and an IDE show
+# them, and a hidden preset, which nothing shows, carries a note in $comment.
+#
+# The test settings in base's output and execution are the project's own, besides the three that R6 holds, but for those that make
+# ctest run fewer tests than the tree holds, or none, or pass a test that fails. Of output, each of its members up to version 13 of
+# the file, since each says what ctest prints and where. Of execution, jobs, testLoad, resourceSpecFile, scheduleRandom and
+# interactiveDebugging, which say how ctest runs the tests, and repeat in the mode until-fail, which runs each test again, up to its
+# count, until it fails; not showOnly, which lists the tests and runs none, stopOnFailure, which stops at the first failure,
+# enableFailover, which resumes a run cut short with only the tests that it had not reached, testPassthroughArguments (version 12),
+# which gives every test arguments that can have it run none of its own cases, nor repeat in the mode until-pass or after-timeout,
+# which runs a test that fails or hangs again until it passes. A member of either object that a later version adds is refused until
+# this check knows it, so that no setting passes unread. base sets no filter, which runs only the tests that it matches, and no
+# environment, which reaches ctest itself, whose CTEST_NO_TESTS_ACTION overrides noTestsAction: a test's environment and the
+# configurations that it runs in are the project's CMake code's, which ctest --test-dir reads too.
 #
 # Why only base sets a binaryDir and only a kind preset sets cache variables: a pair takes each member, and each cache variable, from
 # the first of its parents that sets it, in the order that its inherits names them, which R5 leaves free. So a build type in base, or
@@ -55,13 +88,16 @@
 # of that host whose kind does not set it, as a kind with no mode does not set the mode; a binaryDir in a host preset named before
 # base would move the tree; and a parent of base or of a host preset would bring its own, so neither inherits.
 #
-# CMake refuses a member of the file that it does not know, so the file cannot carry its own reasons: they are here. Its
-# cmakeMinimumRequired names the CMake that can read the file, and this does not hold it.
+# CMake refuses a member of the file that it does not know, so a file before version 10 has no member that holds a note and nothing
+# else. From version 10 CMake knows $comment, a note at any level of the file that it reads no further, and any preset of the shape
+# may hold one; within cacheVariables, though, $comment names a cache variable like any other, which R4 refuses in a kind preset. The
+# reasons for the shape are here, for a file of any version. Its cmakeMinimumRequired names the CMake that can read the file, and
+# this does not hold it.
 #
-# Every problem is reported in one run, each on a line that names its rule and its preset, or its document and line, and then the
-# check fails. A parameter that is missing or wrong is refused with the usage, each one named, and a mode that the module does not
-# accept stops at the module's own message. A SOURCE_DIR with no CMakePresets.json, or with one that is not a JSON object, is refused
-# alone.
+# Every problem is reported in one run, each starting on a line of its own that names its rule and its preset, or its document and
+# line, and then the check fails, saying how many it found. A parameter that is missing or wrong is refused with the usage, each one
+# named, and a mode that the module does not accept stops at the module's own message. A SOURCE_DIR with no CMakePresets.json, or
+# with one that is not a JSON object, is refused alone.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of a project and must fail here.
 
@@ -69,6 +105,10 @@ cmake_minimum_required(VERSION 4.0)
 
 string(CONCAT usage "usage: cmake -DSOURCE_DIR=<dir> -DHOST_SYSTEM_NAME=<name> -DKINDS=<kind>:<build-type>[:<mode>];... "
                     "[-DSANITIZE_OPTION=<name>] [-DDOCS=<path>;...] -P check_presets.cmake")
+
+# The hosts, each as the system that CMAKE_HOST_SYSTEM_NAME spells and the machine that build_tools_get_platform reads.
+set(host_systems  Darwin Linux   Linux)
+set(host_machines arm64  aarch64 x86_64)
 
 # ── the parameters ───────────────────────────────────────────────────────────
 set(problems "")
@@ -85,6 +125,13 @@ if(NOT "${SOURCE_DIR}" STREQUAL "")
     else()
         string(APPEND problems "SOURCE_DIR is '${SOURCE_DIR}', which is not a directory\n")
     endif()
+endif()
+set(systems ${host_systems})
+list(REMOVE_DUPLICATES systems)
+if(NOT "${HOST_SYSTEM_NAME}" STREQUAL "" AND NOT "${HOST_SYSTEM_NAME}" IN_LIST systems)
+    list(JOIN systems " or " shown)
+    string(APPEND problems "HOST_SYSTEM_NAME is '${HOST_SYSTEM_NAME}', which is not ${shown}, the systems of the hosts that the "
+                           "presets are for\n")
 endif()
 if(DEFINED SANITIZE_OPTION AND NOT "${SANITIZE_OPTION}" MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
     string(APPEND problems "SANITIZE_OPTION is '${SANITIZE_OPTION}', which is not the name of a cache variable\n")
@@ -171,8 +218,6 @@ foreach(kind IN LISTS kinds)
     endif()
 endforeach()
 
-set(host_systems  Darwin Linux   Linux)
-set(host_machines arm64  aarch64 x86_64)
 set(hosts "")
 foreach(system machine IN ZIP_LISTS host_systems host_machines)
     build_tools_get_platform(host "${system}" "${machine}")
@@ -218,6 +263,19 @@ function(json_members out json)
         endif()
     endif()
     set(${out} "${names}" PARENT_SCOPE)
+endfunction()
+
+# stray_members(<out> <object> <member>...): the members of the JSON object, in its order, that are none of <member>... and not
+# $comment, the note that CMake reads no further.
+function(stray_members out object)
+    json_members(members "${object}")
+    set(stray "")
+    foreach(member IN LISTS members)
+        if(NOT "${member}" STREQUAL "\$comment" AND NOT "${member}" IN_LIST ARGN)
+            list(APPEND stray "${member}")
+        endif()
+    endforeach()
+    set(${out} "${stray}" PARENT_SCOPE)
 endfunction()
 
 # is_hidden(<out> <preset>): TRUE when the preset's hidden is true.
@@ -366,6 +424,10 @@ else()
         string(JOIN ", " shown ${inherited})
         string(APPEND problems "  R2: 'base' inherits '${shown}', and base inherits nothing\n")
     endif()
+    stray_members(stray "${base}" name hidden binaryDir cacheVariables inherits)
+    foreach(member IN LISTS stray)
+        string(APPEND problems "  R2: 'base' has '${member}', and base holds name, hidden and binaryDir\n")
+    endforeach()
 endif()
 
 # ── R3: the host presets ─────────────────────────────────────────────────────
@@ -399,6 +461,11 @@ foreach(host IN LISTS hosts)
         string(APPEND problems "  R3: the host preset '${host}' inherits '${shown}', and a host preset of the configure presets "
                                "inherits nothing\n")
     endif()
+    stray_members(stray "${preset}" name hidden condition binaryDir cacheVariables inherits)
+    foreach(member IN LISTS stray)
+        string(APPEND problems "  R3: the host preset '${host}' has '${member}', and a host preset of the configure presets holds "
+                               "name, hidden and condition\n")
+    endforeach()
 endforeach()
 
 # ── R4: the kind presets ─────────────────────────────────────────────────────
@@ -415,12 +482,10 @@ foreach(kind IN LISTS kinds)
     if(NOT hidden)
         string(APPEND problems "  R4: the kind preset '${kind}' is not hidden\n")
     endif()
-    json_members(members "${preset}")
-    foreach(member IN LISTS members)
-        if(NOT member MATCHES "^(name|hidden|cacheVariables)$")
-            string(APPEND problems "  R4: the kind preset '${kind}' has '${member}', ${nothing_else}: it holds name, hidden and "
-                                   "cacheVariables\n")
-        endif()
+    stray_members(stray "${preset}" name hidden cacheVariables)
+    foreach(member IN LISTS stray)
+        string(APPEND problems "  R4: the kind preset '${kind}' has '${member}', ${nothing_else}: it holds name, hidden and "
+                               "cacheVariables\n")
     endforeach()
     json_value(got "${preset}" cacheVariables CMAKE_BUILD_TYPE)
     if(NOT "${got}" STREQUAL "${build_type}")
@@ -484,6 +549,11 @@ foreach(kind IN LISTS kinds)
             string(JOIN ", " want_shown ${want})
             string(APPEND problems "  R5: '${name}' inherits '${got_shown}', not '${want_shown}'\n")
         endif()
+        stray_members(stray "${preset}" name hidden inherits displayName description binaryDir cacheVariables)
+        foreach(member IN LISTS stray)
+            string(APPEND problems "  R5: '${name}' has '${member}', and a pair sets nothing of its own: it holds name, inherits, "
+                                   "displayName and description\n")
+        endforeach()
     endforeach()
 endforeach()
 set(names "${configure_names}")
@@ -500,6 +570,12 @@ endforeach()
 
 # ── R6: the build and test presets ───────────────────────────────────────────
 foreach(section IN ITEMS build test)
+    # The members of a test preset that only base sets, which the rule below names as such where another preset sets them.
+    set(test_settings "")
+    if(section STREQUAL "test")
+        set(test_settings output execution)
+    endif()
+
     foreach(host IN LISTS hosts)
         set(system "${system_of_${host}}")
         set(preset "${${section}__${host}}")
@@ -522,7 +598,16 @@ foreach(section IN ITEMS build test)
                 string(JOIN ", " shown ${got})
                 string(APPEND problems "  R6: the test preset '${host}' inherits '${shown}', not 'base'\n")
             endif()
+            stray_members(stray "${preset}" name hidden condition inherits ${test_settings})
+            set(holds "name, hidden, condition and inherits")
+        else()
+            stray_members(stray "${preset}" name hidden condition)
+            set(holds "name, hidden and condition")
         endif()
+        foreach(member IN LISTS stray)
+            string(APPEND problems "  R6: the ${section} preset '${host}' has '${member}', and a host's ${section} preset holds "
+                                   "${holds}\n")
+        endforeach()
     endforeach()
 
     foreach(name IN LISTS pairs)
@@ -546,6 +631,11 @@ foreach(section IN ITEMS build test)
             string(JOIN ", " shown ${got})
             string(APPEND problems "  R6: the ${section} preset '${name}' inherits '${shown}', not '${host}'\n")
         endif()
+        stray_members(stray "${preset}" name hidden inherits configurePreset displayName description ${test_settings})
+        foreach(member IN LISTS stray)
+            string(APPEND problems "  R6: the ${section} preset '${name}' has '${member}', and a pair sets nothing of its own: it "
+                                   "holds name, inherits, configurePreset, displayName and description\n")
+        endforeach()
     endforeach()
 
     set(names "${${section}_names}")
@@ -582,6 +672,55 @@ else()
     json_value(action "${test_base}" execution noTestsAction)
     if(NOT "${action}" STREQUAL "error")
         string(APPEND problems "  R6: the test preset 'base' sets execution.noTestsAction '${action}', not 'error'\n")
+    endif()
+
+    parents(inherited "${test_base}")
+    if(NOT "${inherited}" STREQUAL "")
+        string(JOIN ", " shown ${inherited})
+        string(APPEND problems "  R6: the test preset 'base' inherits '${shown}', and base inherits nothing\n")
+    endif()
+    json_type(type "${test_base}" filter)
+    if(NOT type STREQUAL "")
+        string(APPEND problems "  R6: the test preset 'base' has 'filter', which runs only the tests that it matches, and base runs "
+                               "every test of the tree\n")
+    endif()
+    json_type(type "${test_base}" environment)
+    if(NOT type STREQUAL "")
+        string(APPEND problems "  R6: the test preset 'base' has 'environment', which reaches ctest itself, whose "
+                               "CTEST_NO_TESTS_ACTION overrides execution.noTestsAction\n")
+    endif()
+    stray_members(stray "${test_base}" name hidden output execution inherits filter environment)
+    foreach(member IN LISTS stray)
+        string(APPEND problems "  R6: the test preset 'base' has '${member}', and the test preset base holds name, hidden, output and "
+                               "execution\n")
+    endforeach()
+
+    # The members of output and execution, up to version 13 of the file, that base may hold, which run every test of the tree and
+    # fail a test that fails; and what each of the others of execution does.
+    set(output_settings shortProgress verbosity debug outputOnFailure quiet outputLogFile outputJUnitFile labelSummary
+                        subprojectSummary maxPassedTestOutputSize maxFailedTestOutputSize testOutputTruncation maxTestNameWidth)
+    set(execution_settings timeout noTestsAction jobs testLoad resourceSpecFile scheduleRandom interactiveDebugging repeat)
+    set(does_showOnly "lists the tests and runs none")
+    set(does_stopOnFailure "stops the run at its first failure, so that the tests after it do not run")
+    set(does_enableFailover "resumes a run cut short with only the tests that it had not reached")
+    set(does_testPassthroughArguments "gives every test arguments that can have it run none of its own cases")
+    foreach(object IN ITEMS output execution)
+        json_value(settings "${test_base}" ${object})
+        stray_members(stray "${settings}" ${${object}_settings})
+        foreach(member IN LISTS stray)
+            if(DEFINED does_${member} AND object STREQUAL "execution")
+                string(APPEND problems "  R6: the test preset 'base' sets execution.${member}, which ${does_${member}}\n")
+            else()
+                string(APPEND problems "  R6: the test preset 'base' sets ${object}.${member}, which this check does not know, and "
+                                       "base holds only the settings that it knows to run every test\n")
+            endif()
+        endforeach()
+    endforeach()
+    json_type(type "${test_base}" execution repeat)
+    json_value(repeat_mode "${test_base}" execution repeat mode)
+    if(NOT type STREQUAL "" AND NOT "${repeat_mode}" STREQUAL "until-fail")
+        string(APPEND problems "  R6: the test preset 'base' sets execution.repeat in the mode '${repeat_mode}', which runs a test "
+                               "that fails or hangs again until it passes: base repeats a test only until-fail\n")
     endif()
 endif()
 set(names "${test_names}")
@@ -653,11 +792,11 @@ endif()
 
 # ── R8: the documents ────────────────────────────────────────────────────────
 # A document is read line by line, so that each problem names its line. CMake's regex has no lookahead and no \b, so a command on
-# build itself is the flag, build and an optional /, and then anything that does not continue a path or the end of the line:
-# --build build/debug-macos-arm64 is not one.
-set(flags      "-B *"       "--build +" "--install +" "--test-dir +")
-set(flag_texts "-B"         "--build"   "--install"   "--test-dir")
-set(verbs      "configures" "builds"    "installs"    "tests")
+# build itself is the command or flag, build, quoted or not, with an optional ./ before it and / after it, and then anything that
+# does not continue a path or the end of the line: --build build/debug-macos-arm64 is not one, and neither is cd build-gcc.
+set(flags      "-B *"       "--build +" "--install +" "--test-dir +" "cd +")
+set(flag_texts "-B"         "--build"   "--install"   "--test-dir"   "cd")
+set(verbs      "configures" "builds"    "installs"    "tests"        "enters")
 foreach(doc IN LISTS docs)
     if(NOT EXISTS "${SOURCE_DIR}/${doc}" OR IS_DIRECTORY "${SOURCE_DIR}/${doc}")
         string(APPEND problems "  R8: ${doc} cannot be read\n")
@@ -671,7 +810,7 @@ foreach(doc IN LISTS docs)
     foreach(line IN LISTS lines)
         math(EXPR number "${number} + 1")
         foreach(flag flag_text verb IN ZIP_LISTS flags flag_texts verbs)
-            if("${line}" MATCHES "${flag}(\\./)?build/?([^A-Za-z0-9_/.-]|$)")
+            if("${line}" MATCHES "${flag}[\"']?(\\./)?build/?([^A-Za-z0-9_/.-]|$)")
                 string(APPEND problems "  R8: ${doc}:${number}: ${flag_text} build ${verb} build itself, a tree that no preset "
                                        "defines\n")
             endif()
@@ -682,9 +821,11 @@ foreach(doc IN LISTS docs)
             string(REGEX REPLACE "^--preset[ =]+" "" name "${use}")
             list(APPEND named "${name}")
         endforeach()
-        string(REGEX MATCHALL "build/[A-Za-z0-9_-]+" uses "${line}")
+        # build/<name> where build starts a word or follows a /: the line is read with a space before it, so that each match is the
+        # character before build, then build/ and the name.
+        string(REGEX MATCHALL "[^A-Za-z0-9_.-]build/[A-Za-z0-9_-]+" uses " ${line}")
         foreach(use IN LISTS uses)
-            string(REGEX REPLACE "^build/" "" name "${use}")
+            string(SUBSTRING "${use}" 7 -1 name)
             list(APPEND named "${name}")
         endforeach()
         list(REMOVE_DUPLICATES named)
@@ -704,8 +845,9 @@ endforeach()
 
 # ── the verdict ──────────────────────────────────────────────────────────────
 if(NOT problems STREQUAL "")
-    string(REGEX MATCHALL "\n" breaks "${problems}")
-    list(LENGTH breaks count)
+    # Each problem starts a line with two spaces and its rule; a CMake error that R7 quotes follows on lines indented further.
+    string(REGEX MATCHALL "\n  R[1-8]:" starts "\n${problems}")
+    list(LENGTH starts count)
     set(noun "problems")
     if(count EQUAL 1)
         set(noun "problem")
