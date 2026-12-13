@@ -209,4 +209,65 @@ What could go wrong:
 
 ## Outcome
 
-(filled in as the steps land)
+Steps 1 to 4 landed as planned, each with a fresh review whose findings were fixed in the same step. The deviations
+and what the reviews added:
+
+- **Step 1** (`2d2b0a1`, review fixes `59d561b`). `test_platform` holds 212 cases (186 before the review). A
+  differential run over 293,700 combinations of name, host, record and mode gave the module the verdicts of both
+  projects' functions. Two hand-made changes survive, both equivalent: removing the record before every write, after
+  which the write leaves the same entry; and reading the name from `CMAKE_CURRENT_BINARY_DIR`, which
+  is `CMAKE_BINARY_DIR` at the top level, the only place the guard runs. Beyond D1:
+  - The functions refuse what they cannot use: an argument that they do not know, a keyword with no value, `SANITIZE`
+    or `SANITIZE_OPTION` without the other, an empty `SANITIZE_OPTION`, and an empty platform.
+  - A name of this host whose kind is `asan` or `tsan`, in a project with no `SANITIZE_OPTION`, gets its own text, which
+    says that the project has no sanitizer mode.
+  - The guard does not test for the top level: the root does, before `project()`, as D1's example shows.
+  - Including the module runs the one-copy guard of `build_tools_copy.cmake`, as every module does, so it does not
+    "do nothing" when included: it defines the functions and stops a configure with a second copy that differs.
+  - A tree whose record is given empty on the command line (`-D<RECORD>=`) is recorded on that configure; the projects'
+    blocks recorded it one configure later.
+- **Step 2** (`798e3be`, review fixes `8e924ff` and `70801fd`). `test_presets_fixtures` holds 103 cases; 121 hand-made
+  changes all fail it. Beyond D3:
+  - CMake takes a cache variable from the first parent in a preset's `inherits`, so `base` and the host presets set no
+    `cacheVariables` and inherit nothing: otherwise `base`'s build type would beat a kind's, whatever order a pair
+    lists its parents in.
+  - Each preset holds only the members that its place in the shape gives it, plus `$comment`; a pair may carry a
+    `displayName` and a `description`. The test base may hold any `output` member and the `execution` members `jobs`,
+    `testLoad`, `resourceSpecFile`, `scheduleRandom`, `interactiveDebugging`, and `repeat` in mode `until-fail`. It may
+    not hold `showOnly`, `stopOnFailure`, `enableFailover`, `testPassthroughArguments`, `repeat` in another mode,
+    `filter`, `environment`, `inherits` or `configuration`: each lets a preset run fewer tests or none, or pass a test
+    that failed, and an environment's `CTEST_NO_TESTS_ACTION=ignore` undoes `noTestsAction`. A member that the check
+    does not know is refused, until a release teaches it.
+  - The parameters are checked: the form of each kind, a kind named `asan` or `tsan` holding that mode, the names, a
+    relative `DOCS` path, and `HOST_SYSTEM_NAME`, which is `Darwin` or `Linux`.
+  - `cmake --list-presets` also lists a developer's `CMakeUserPresets.json`, so the listing rule reads only the names
+    that `CMakePresets.json` defines, and the version rule refuses `include`. Both projects' own checks read every
+    listed name; their takes replace those checks.
+  - The README rule reads more spellings of building in `build`: `--preset=`, `-Bbuild`, `-B ./build`, a quoted
+    `build`, `cd build`, `--install build` and `--test-dir build`. It reads `build/<name>` where `build` starts a word
+    or follows a `/`, so `rebuild/x` is not read and `out/build/x` is.
+  - Before Step 4, run read-only: flywheel-dag's file and `README.md` pass; cryptocogs' file is refused with 55 problems,
+    all of the shape of its build and test presets, which Step 7 rewrites; a copy of it with those rewritten passes.
+- **Step 3** (`d405f1c`, review fixes `4b939d8`). Beyond D4:
+  - A refusal is a configure that fails in its configure step, which CMake ends with "Configuring incomplete, errors
+    occurred!". With Ninja, a root that returns before `project()` fails at its generate step instead, and that is no
+    refusal. `test_tree_name_fixtures` passes in a Ninja tree as in a Makefiles one.
+  - `SCRATCH_DIR` is a path, not a pattern, when the check removes its earlier runs.
+  - The fixtures hold each parameter with a second value, a `GENERATOR` that names no generator, a second generator
+    where its tool is found, a root that writes the record in a new tree before refusing it, the form of `KIND`, and
+    which run directories go and stay.
+  - The fixtures make 27 runs of about 15 configures each, not the eighty stub trees of the Self-review:
+    `test_tree_name_fixtures` takes about 17 s on the Mac, and the whole ctest 20 s in `ubuntu-dev`, inside the 120 s
+    timeout.
+  - The review configured scratch copies of flywheel-dag and cryptocogs with the copy's guard called as Steps 6 and 7
+    call it: all 15 cases held for each, with Unix Makefiles and with Ninja.
+- **Step 4** (`c8cfe7f`, `09d2622`). `test_tree_name` passes the tree's `CMAKE_CXX_COMPILER` in `CONFIGURE_ARGS` with
+  `-DBUILD_TESTING=OFF`, since the root's header says that the tests hand this tree's compiler to what they configure.
+  - `cmake --list-presets=all`, `cmake --build --list-presets` and `ctest --list-presets` list the same before and
+    after, on the Mac and in `ubuntu-dev`. `ctest -N` gains `test_presets` and `test_tree_name` and loses nothing. The
+    Linux presets, which the Mac does not list, resolve to the same directory, build type, condition and test settings.
+  - A configure of `build/debug-linux-arm64` on the Mac stops at the guard, with no compiler detected, and names
+    `debug-macos-arm64`. `build/debug-macos-arm64` recorded `macos-arm64` on its next configure.
+  - `README.md` passed the README rule unchanged.
+
+Issues opened along the way: build-tools#10, a check's line numbers after a line that ends in a backslash.
