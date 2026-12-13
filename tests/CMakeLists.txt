@@ -171,8 +171,8 @@ add_test(NAME test_platform
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/platform
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_platform.cmake)
 
-# checks/check_tree_name.cmake, over stub roots with no language that the test writes and configures with this tree's generator, each
-# guarded by modules/build_tools_platform.cmake, or not, as its case says.
+# checks/check_tree_name.cmake, over stub roots with no language that the test writes and configures with this tree's generator, and
+# one of them with a second where its tool is found, each guarded by modules/build_tools_platform.cmake, or not, as its case says.
 add_test(NAME test_tree_name_fixtures
     COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}

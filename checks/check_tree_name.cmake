@@ -9,11 +9,15 @@
 #
 # The guard is build_tools_guard_tree, of modules/build_tools_platform.cmake, whose rules build-tools' own tests hold over a table.
 # This holds a root to its wiring, by configuring it. The root of SOURCE_DIR, the project's own, is configured into trees with names
-# of their own below SCRATCH_DIR, each with the generator GENERATOR and then the arguments CONFIGURE_ARGS, which are what the root
-# needs to configure offline: its options, and its FETCHCONTENT_SOURCE_DIR_<NAME> entries. RECORD is the cache entry in which the
-# root records the platform of a tree. KIND is the project's own kind of tree, as debug, and names the trees <KIND>-<os>-<arch>; it
-# is no sanitizer's. SANITIZE_OPTION is the name of the project's option that holds its sanitizer mode; a project with no sanitizer
-# mode leaves it out, and its guard then refuses every tree named for a sanitizer.
+# of their own below SCRATCH_DIR, each with the generator GENERATOR, then the arguments CONFIGURE_ARGS, and then the case's own
+# arguments, which win where both set one entry, as a case's sanitizer mode does. CONFIGURE_ARGS are what the root needs to
+# configure offline: its options, and its FETCHCONTENT_SOURCE_DIR_<NAME> entries. RECORD is the cache entry in which the root
+# records the platform of a tree. KIND is the project's own kind of tree, as debug, and names the trees <KIND>-<os>-<arch>: a
+# lower-case letter, then letters and digits, as the guard reads a kind, and no sanitizer's. SANITIZE_OPTION is the name of the
+# project's option that holds its sanitizer mode; a project with no sanitizer mode leaves it out, and its guard then refuses a tree
+# whose name claims this host's platform with a sanitizer's kind, as asan-<host>. RECORD and SANITIZE_OPTION are names: letters,
+# digits and underscores. A parameter that is missing, empty or not of its form, and a SOURCE_DIR with no CMakeLists.txt, are
+# refused, each named, with the usage, before any configure.
 #
 # The host's platform, <os>-<arch>, is read here, from CMAKE_HOST_SYSTEM_NAME and cmake_host_system_information(QUERY OS_PLATFORM),
 # and not by the module that the root calls; the same OS on the other architecture is the lie. What it holds, each case in a tree
@@ -26,17 +30,20 @@
 #   - refused: scratch, whose CMakeCache.txt holds the lie in RECORD, INTERNAL, as a tree first configured on the other architecture
 #     does, configured twice; <KIND>-<lie>; the lie, with no kind; <KIND>-<os>, with no architecture; and with SANITIZE_OPTION,
 #     asan-<host> with no mode and with the option tsan, or without it, asan-<host>-gcc13, asan-<host> and tsan-<host>. Each
-#     configure fails, saying the guard's text of its problem; its cache names no project, for project() writes CMAKE_PROJECT_NAME
-#     there, with no language as with one, so that the refusal is seen to come before project(), which leaves a refused tree with no
-#     compiler detected; and its record is what it held before, none in a new tree. CMake saves the cache of a failed configure, so
-#     that a root that writes or removes the record before its guard refuses accepts scratch the next time;
+#     configure fails in its configure step, which CMake then ends with "Configuring incomplete, errors occurred!": one that fails
+#     only at its generate step, as a root that returns before project() does with Ninja, is no refusal. Its output says the
+#     guard's text of its problem; its cache names no project, for project() writes CMAKE_PROJECT_NAME there, with no language as
+#     with one, so that the refusal is seen to come before project(), which leaves a refused tree with no compiler detected; and its
+#     record is what it held before, none in a new tree. CMake saves the cache of a failed configure, so a root whose guard writes
+#     or removes the record before its check refuses scratch once and accepts it the next time, and one that writes it there only
+#     where the tree holds none leaves a record in a new tree that it refuses;
 #   - a subproject: a parent with no language, which this writes, adds the root in a tree named <KIND>-<lie>, and configures, since
 #     the guard runs at the top level only: a consumer's tree is the consumer's.
 #
 # A refusal's text is read with each run of white space as one space, since CMake wraps a long message. Every case runs, and each
 # one that does not hold is named, with why, in one report. A run works in a new directory below SCRATCH_DIR, run-<random>, which
-# goes when every case holds and stays, for a look at its trees, when one does not; each run removes the run-* that earlier runs
-# left there.
+# goes when every case holds and stays, for a look at its trees, when one does not; each run first removes the run-* that earlier
+# runs left there, and nothing else of SCRATCH_DIR. SCRATCH_DIR is a path, not a pattern: a [, ], * or ? in it stands for itself.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of a project and must fail here.
 
@@ -115,8 +122,10 @@ set(other "${os}-${other_arch}")
 
 # ── the run ──────────────────────────────────────────────────────────────────
 # A new name each run: on a container's bind mount of a host's files, a process that enters a directory removed and made again under
-# the same name can fail to read its working directory.
-file(GLOB earlier LIST_DIRECTORIES true "${scratch_dir}/run-*")
+# the same name can fail to read its working directory. The earlier runs are found by a pattern, in which each [, ], * and ? of
+# SCRATCH_DIR is put in brackets, where file(GLOB) matches it as itself.
+string(REGEX REPLACE "([][*?])" "[\\1]" scratch_pattern "${scratch_dir}")
+file(GLOB earlier LIST_DIRECTORIES true "${scratch_pattern}/run-*")
 foreach(dir IN LISTS earlier)
     file(REMOVE_RECURSE "${dir}")
 endforeach()
@@ -195,13 +204,20 @@ function(accepted label tree)
     close_case()
 endfunction()
 
-# refused(<label> <tree> <text> [<argument>...]): the root refuses <tree>, saying <text>, before project(), and leaves RECORD as the
-# tree held it.
+# refused(<label> <tree> <text> [<argument>...]): the root refuses <tree> in the configure step, saying <text>, before project(),
+# and leaves RECORD as the tree held it.
 function(refused label tree text)
     configure("${tree}" "${source}" ${ARGN})
     set(reasons "")
+    # CMake ends a configure step that fails with this line. A configure that fails after that step passed, at its generate step,
+    # does not say it: with Ninja, a root that returns before project() fails there, for the generator finds its tool in project().
+    string(FIND "${r_text}" "Configuring incomplete, errors occurred!" incomplete)
     if(r_rc EQUAL 0)
         string(APPEND reasons "  ${label}: the configure passed, and the guard must refuse the tree\n")
+    elseif(incomplete EQUAL -1)
+        string(APPEND reasons "  ${label}: the configure failed (${r_rc}), but not in its configure step, and the guard must "
+                              "refuse the tree there, where CMake then says 'Configuring incomplete, errors occurred!': "
+                              "${r_text}\n")
     else()
         string(FIND "${r_text}" "${text}" at)
         if(at EQUAL -1)
@@ -296,8 +312,8 @@ if(failed GREATER 0)
     endif()
     message(FATAL_ERROR "the build-tree guard of ${source}: ${failed} of ${cases} cases do not hold (host ${host}, lie ${other}):\n"
                         "${failures}"
-                        "The root calls build_tools_guard_tree(${call}), of modules/build_tools_platform.cmake, before project() "
-                        "and where it is the top-level project. The trees are in ${run}.")
+                        "A root that keeps the rules calls build_tools_guard_tree(${call}), of modules/build_tools_platform.cmake, "
+                        "before project() and where it is the top-level project. The trees are in ${run}.")
 endif()
 file(REMOVE_RECURSE "${run}")
 message(STATUS "tree name: all ${cases} cases hold for ${source} (host ${host}, lie ${other})")
