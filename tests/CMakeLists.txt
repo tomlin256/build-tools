@@ -209,3 +209,13 @@ add_test(NAME test_tree_name
         -DKIND=debug
         "-DCONFIGURE_ARGS=-DBUILD_TESTING=OFF;-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
         -P ${PROJECT_SOURCE_DIR}/checks/check_tree_name.cmake)
+
+# modules/build_tools_warnings.cmake: the list of each compiler id over a table of ids and option values, and each refusal in a
+# cmake -P script that the test writes; its header's example is a stub's root, configured with this tree's generator and compiler.
+add_test(NAME test_warnings
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/warnings
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -DCXX=${CMAKE_CXX_COMPILER}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_warnings.cmake)
