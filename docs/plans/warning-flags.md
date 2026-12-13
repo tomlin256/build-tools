@@ -174,4 +174,42 @@ What could go wrong:
 
 ## Outcome
 
-(filled in as the steps land)
+- **Step 1** (`f8a5247`, review fixes `80ae4c3`): `build_tools_get_warning_flags` and `test_warnings`, 193 cases, pass on
+  the Mac and in `ubuntu-dev`. Deviation from D1: an empty `<compiler-id>` is refused, not given an empty list. CMake leaves
+  the id empty before `project()` enables C++, where a call is a mistake, and for a compiler that it cannot identify, which
+  build-tools does not support; the message names both. A call with the wrong number of arguments, or an empty `<out>`, is
+  refused too, and `<as-errors>` is read as `if(<variable>)` reads a value, as a project's `if(<option>)` does. The review
+  found no wrong list (540 ids and values against both projects; only ARMClang and XLClang lose the list, as planned) and
+  eight changes that the table missed, each now a case.
+- **Step 2** (`b601eb8`, `b557d46`, `8bbe374`, review fixes `3e01ea9`): `check_warning_flags` and its fixtures, 160 cases.
+  It grew past D2:
+  - a project's unit carries no `-w`, `--no-warnings`, `--warning-suppression-mappings`, no argument that starts with
+    `-Wno-` and none that sets a warning's level to 0 or none, wherever it stands: GCC gives a more specific option
+    priority over a less specific one whatever their order, and Clang's groups undo the flags in ways that no list of exact
+    negations can follow;
+  - no unit of the project takes a directory of the project as a system directory, which silences its headers' warnings
+    (a library that marks its include directory `SYSTEM` for its users does that to its own tests);
+  - arguments are read as the compiler reads them: response files in place, what `-Xclang`, `-Xpreprocessor`,
+    `-Xarch_<arch>` and `-Wp,` pass on, long spellings as their short ones, `$$` as `$`, prefixes and sysroots followed;
+  - a unit that CMake writes below the tree for a project's target (a precompiled header's, a unity build's, a generated
+    source) is the project's, and counts for the directory whose binary directory holds it;
+  - the parent mode takes `SOURCE_DIR`: the parent's unit and the project's carry none of the five flags, and any other unit
+    carries neither `-Wpedantic` nor `-Werror=deprecated-declarations`, so that a dependency's own `-Wall`, `-Wextra` or
+    `-Werror` is its own, as D2's own line on `-Werror` says.
+
+  Every Mac tree of both projects passes, as do the trees that their `check_warning_option` scripts make and the arm64
+  Linux trees on disk. Their smallest trees hold 42 and 107 of the project's units, so the takes pass `MIN_UNITS` 20 and
+  50, which a few deleted tests cannot fail.
+- **Step 3** (`7f8840b`, review fixes `defc2f1`): `check_workflow_options` and its fixtures, 90 cases. It grew past D3:
+  - the comments it sets aside are YAML's. A shell's comment in a `run:` block is code: bash, pwsh and cmd each read a `#`
+    as a letter in places of their own (after a `\` that ends a line, inside quotes), which let a workflow pass the option
+    while the check read a comment. The check reads YAML so far as to find its comments, and reads as code a line that it
+    does not follow;
+  - a local action that a workflow uses (`uses: ./<path>`) is read as a workflow is;
+  - with `BINARY_DIR`, a run in GitHub Actions has each option on in the tree's cache, which holds the routes that name no
+    option on a line: a repository variable, an input, a cache file, a preset, a script, the name spelled with escapes.
+
+  The fixtures hold workflows of their own, not copies of the projects', which named no option. Both projects' workflows
+  pass, and so do their trees with `BINARY_DIR`. The check is 690 lines and its fixtures take 1 s.
+
+Issues opened along the way: cryptocogs#116 and flywheel-dag#110, on those projects' own text.
