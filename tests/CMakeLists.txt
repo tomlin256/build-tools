@@ -219,3 +219,11 @@ add_test(NAME test_warnings
         -DGENERATOR=${CMAKE_GENERATOR}
         -DCXX=${CMAKE_CXX_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_warnings.cmake)
+
+# checks/check_workflow_options.cmake, over checkouts that the test writes: workflows of its own, and copies of flywheel-dag's and
+# cryptocogs' workflows, each set with its project's option.
+add_test(NAME test_workflow_options_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/workflow_options
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_workflow_options_fixtures.cmake)
