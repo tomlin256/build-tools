@@ -14,32 +14,40 @@
 #
 # What it holds:
 #
-#   - accepts: flywheel-dag's five kinds, with a sanitizer option and a README that names trees in each spelling the check reads;
-#     cryptocogs' four kinds in that shape, with another option and no DOCS; build-tools' one kind, debug, with no option and a README;
-#     flywheel-dag's file with an inherits written as an array of one and in another order, a display name and a hidden preset that
-#     nothing inherits, and beside a developer's CMakeUserPresets.json, whose presets cmake lists too; and a kind whose mode is
-#     OFF. A pass says how many kinds and hosts it held and which documents it read;
-#   - refuses, naming the rule and the preset, or the document and the line, a file that breaks a rule: for R1 version 2, "3" and
-#     none, and an include; for R2 base missing, visible, with another binaryDir, with cacheVariables and inheriting; for R3 a host
-#     preset missing, visible, with another condition, a binaryDir, cacheVariables or a parent; for R4 a kind preset missing,
-#     visible, with another build type or none, another mode, a mode on a kind without one, a third variable, and another member,
-#     inherits among them, for a project with a sanitizer option and for one without; for R5 a pair missing or hidden, with its own
-#     binaryDir or cacheVariables, another parent, one besides or one too few, a visible preset that is no pair, and a name given
-#     twice; for R6 a pair's build or test preset missing, hidden, naming another configure preset or inheriting another host, a
-#     host's build preset missing or visible, a host's test preset with another condition or that does not inherit base, a visible
-#     build preset that is no pair, a test preset's name given twice, the test preset base missing, visible or without each of its
-#     three settings, another test preset with execution or output, and cryptocogs' build and test presets as they are, each pair
-#     with its own condition and settings; for R7 the file read with the other OS's system name, a preset of this host that its
-#     own condition hides, a listing that fails and a line of a listing that cannot be read; for R8 a document that names a hidden
-#     preset, through --preset and --preset=, or a name that is no preset, through --preset and build/, that configures, builds,
-#     installs or tests build itself, in each spelling, that is not there or is a directory, and a second document's problem,
-#     named with its path and line;
-#   - every problem of a file that breaks several rules is reported in one run;
-#   - the parameters: SOURCE_DIR, HOST_SYSTEM_NAME and KINDS missing, a SOURCE_DIR that is no directory, each malformed entry of
-#     KINDS, a kind given twice, a kind named base, an asan or tsan kind without its mode, a mode without SANITIZE_OPTION, a
-#     SANITIZE_OPTION that is no name, a mode that the sanitizer module refuses, an empty DOCS, an empty entry and an absolute path
-#     in it, and a SOURCE_DIR with no CMakePresets.json, or with one that is not JSON or not an object, are each refused, naming
-#     what is wrong.
+#   - accepts: flywheel-dag's five kinds, with a sanitizer option and a README that names trees in each spelling the check reads,
+#     whose lines hold a ; and a [ that no ] closes, trees beside build/ (build-gcc, build.old) and a path that ends in build/
+#     (rebuild/cache); cryptocogs' four kinds in that shape, with another option and no DOCS; build-tools' one kind, debug, with no
+#     option and a README; flywheel-dag's file with an inherits written as an array of one and in another order, a display name
+#     that holds a ; and a [, a description, a hidden preset that nothing inherits and test settings of the project's own in base,
+#     and beside a developer's CMakeUserPresets.json, whose presets cmake lists too; the file at version 10 with a $comment at its
+#     top, in a preset of each place in the shape, and within a condition, output and execution; and a kind whose mode is OFF. A
+#     pass says how many kinds and hosts it held and which documents it read;
+#   - refuses, naming the rule and the preset, or the document and the line, a file that breaks a rule: for R1 version 2, "3", 3.5
+#     and none, and an include; for R2 base missing, visible, with another binaryDir, with cacheVariables and inheriting; for R3 a
+#     host preset missing, visible, with another condition, notEquals among them, a binaryDir, cacheVariables or a parent; for R4 a
+#     kind preset missing, visible, with another build type or none, another mode, a mode on a kind without one, a third variable,
+#     $comment within its cacheVariables, and another member, inherits among them, for a project with a sanitizer option and for
+#     one without; for R2, R3 and R5 a member that the shape does not give the preset (environment, toolchainFile); for R5 a pair
+#     missing or hidden, with its own binaryDir or cacheVariables, another parent, one besides or one too few, a visible preset that
+#     is no pair, and a name given twice; for R6 a pair's build or test preset missing, hidden, naming another configure preset or
+#     inheriting another host or a host besides, a host's build preset missing, visible or with a condition on $env{HOST}, a host's
+#     test preset with another condition, or that does not inherit base or inherits another besides, a member that the shape does
+#     not give a host's build or test preset or a pair's (jobs, filter, targets), a visible build preset that is no pair, a test
+#     preset's name given twice, the test preset base missing, visible or without each of its three settings, inheriting, or with a
+#     filter, an environment or a configuration, a test setting in base that runs fewer tests or none or passes a test that fails
+#     (showOnly, stopOnFailure, enableFailover, testPassthroughArguments, repeat until-pass) or that the check does not know,
+#     another test preset with execution or output, and cryptocogs' build and test presets as they are, each pair with its own
+#     condition and settings; for R7 the file read with the other OS's system name, a preset of this host that its own condition
+#     hides, a listing that fails and a line of a listing that cannot be read; for R8 a document that names a hidden preset,
+#     through --preset and --preset=, or a name that is no preset, through --preset, build/ and <dir>/build/, that configures,
+#     builds, installs, tests or enters build itself, in each spelling, quoted or not, that is not there or is a directory, and a
+#     second document's problem, named with its path and line;
+#   - every problem of a file that breaks several rules is reported in one run, and the count is of problems, not of lines;
+#   - the parameters: SOURCE_DIR, HOST_SYSTEM_NAME and KINDS missing, a SOURCE_DIR that is no directory, a HOST_SYSTEM_NAME that is
+#     neither Darwin nor Linux, each malformed entry of KINDS, a kind given twice, a kind named base, an asan or tsan kind without
+#     its mode, a mode without SANITIZE_OPTION, a SANITIZE_OPTION that is no name, a mode that the sanitizer module refuses, an
+#     empty DOCS, an empty entry and an absolute path in it, and a SOURCE_DIR with no CMakePresets.json, or with one that is not
+#     JSON or not an object, are each refused, naming what is wrong.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the script and must fail here.
 
@@ -178,8 +186,9 @@ presets_json(cc_json SAMPLE_SANITIZE ${cc_kinds})
 presets_json(bt_json "" debug:Debug)
 
 # A README for flywheel-dag's kinds, naming trees in each spelling that R8 reads: each --preset and build/<name> is a visible
-# configure preset, and no command is on build itself; its prose names build/<kind>-<os>-<arch>, build/ and build-gcc, which R8 lets
-# through. Lines added after it are counted from fd_lines.
+# configure preset, and no command is on build itself; its commands work in build-gcc and build.old, and its prose names
+# build/<kind>-<os>-<arch>, build/, build-gcc and rebuild/cache, which R8 lets through. Its lines hold a ; and a [ that no ] closes,
+# which a CMake list reads as a separator and as the start of a bracket. Lines added after it are counted from fd_lines.
 set(fd_readme [=[
 # An example
 
@@ -189,12 +198,13 @@ cmake --build --preset relwithdebinfo-macos-arm64
 ctest --preset relwithdebinfo-macos-arm64
 ./build/relwithdebinfo-macos-arm64/bin/quickstart
 cmake --install build/release-linux-arm64 --prefix /opt/example
-cmake --preset=asan-linux-x86_64 && ctest --test-dir build/asan-linux-x86_64
+cmake --preset=asan-linux-x86_64; ctest --test-dir build/asan-linux-x86_64
 cmake -S . -B build/tsan-macos-arm64 --preset tsan-macos-arm64
+cmake -B build-gcc && cmake --build build.old && cd build-gcc     # the reader's own trees [gcc, and an old one
 ```
 
 The trees are `build/<kind>-<os>-<arch>`, and `cmake --list-presets` lists this host's. A tree whose name claims no platform, as
-`cmake -B scratch` makes, is the reader's own, and so is `build-gcc` beside `build/`.
+`cmake -B scratch` makes, is the reader's own, and so is `build-gcc` beside `build/`; `rebuild/cache` names no tree.
 ]=])
 string(REGEX MATCHALL "\n" breaks "${fd_readme}")
 list(LENGTH breaks fd_lines)
@@ -299,14 +309,24 @@ expect(pass "build-tools' kind" "for 1 kind on 3 hosts, and R8 in README.md"
        "-DSOURCE_DIR=${scratch}/build_tools" "${host_arg}" -DKINDS=debug:Debug -DDOCS=README.md)
 
 # What the shape leaves free: an inherits as a string or an array of one, the parents of a pair in any order, a display name, which
-# the listing shows after the name, and a hidden preset that nothing inherits.
+# the listing shows after the name, here with a ; and a [ in it, and a description, neither of which CMake passes on; a hidden
+# preset that nothing inherits; and test settings of the project's own in base, besides the three that the check holds.
 set(j "${fd_json}")
 set_member(j build "debug-${this_host}" inherits "[\"${this_host}\"]")
 set_member(j test "debug-${this_host}" inherits "[\"${this_host}\"]")
 set_member(j test linux-x86_64 inherits "[\"base\"]")
 set_member(j configure release-linux-x86_64 inherits "[\"linux-x86_64\", \"release\", \"base\"]")
-set_member(j configure "debug-${this_host}" displayName "\"Debug, on this host\"")
+set_member(j configure "release-${this_host}" description "\"The release tree of this host\"")
+set_member(j build "debug-${this_host}" description "\"Every target of the debug tree\"")
+set_member(j test "debug-${this_host}" displayName "\"Debug tests\"")
 add_preset(j configure "{ \"name\": \"local\", \"hidden\": true }")
+set_member(j test base output verbosity "\"verbose\"")
+set_member(j test base execution jobs 8)
+set_member(j test base execution scheduleRandom true)
+set_member(j test base execution repeat "{ \"mode\": \"until-fail\", \"count\": 2 }")
+# string(JSON) itself, since a function's arguments would split the value at its ;.
+preset_index(i "${j}" configure "debug-${this_host}")
+string(JSON j SET "${j}" configurePresets ${i} displayName "\"Debug; on this host [arm\"")
 write_tree(free "${j}" "${fd_readme}")
 expect(pass "what the shape leaves free" "R1 to R7 hold"
        "-DSOURCE_DIR=${scratch}/free" "${host_arg}" "-DKINDS=${fd_kinds}" -DSANITIZE_OPTION=EXAMPLE_SANITIZE -DDOCS=README.md)
@@ -329,12 +349,35 @@ expect(pass "a kind whose mode is OFF" "R1 to R7 hold"
        "-DKINDS=relwithdebinfo:RelWithDebInfo;release:Release;debug:Debug:OFF;asan:RelWithDebInfo:asan;tsan:RelWithDebInfo:tsan"
        -DSANITIZE_OPTION=EXAMPLE_SANITIZE -DDOCS=README.md)
 
+# Notes in $comment, which CMake reads from version 10: at the top of the file, in a preset of each place in the shape, and within a
+# condition, output and execution.
+string(JSON j SET "${fd_json}" version 10)
+string(JSON j SET "${j}" "\$comment" "\"one tree for each kind on each host\"")
+set_member(j configure base "\$comment" "\"the tree's directory\"")
+set_member(j configure asan "\$comment" "[\"a sanitizer's kind\", \"built RelWithDebInfo\"]")
+set_member(j configure linux-arm64 "\$comment" "\"Linux on arm64\"")
+set_member(j configure linux-arm64 condition "\$comment" "\"as CMake spells the system\"")
+set_member(j configure "debug-${this_host}" "\$comment" "\"this host's debug tree\"")
+set_member(j build "${this_host}" "\$comment" "\"this host\"")
+set_member(j build "debug-${this_host}" "\$comment" "\"this host's debug tree\"")
+set_member(j test base "\$comment" "\"the gate\"")
+set_member(j test base output "\$comment" "\"a failure shows its output\"")
+set_member(j test base execution "\$comment" "\"a test that hangs fails\"")
+set_member(j test "${this_host}" "\$comment" "\"this host\"")
+set_member(j test "debug-${this_host}" "\$comment" "\"this host's debug tree\"")
+write_tree(comments "${j}" "${fd_readme}")
+expect(pass "notes in \$comment, from version 10" "R1 to R7 hold"
+       "-DSOURCE_DIR=${scratch}/comments" "${host_arg}" "-DKINDS=${fd_kinds}" -DSANITIZE_OPTION=EXAMPLE_SANITIZE -DDOCS=README.md)
+
 # ── R1: the version ──────────────────────────────────────────────────────────
 string(JSON j SET "${fd_json}" version 2)
 fd_refuses("version 2" version_2 "${j}" "R1: version is 2, not a whole number of at least 3")
+# Two problems, one of them CMake's error, which R7 quotes on lines of their own.
 string(JSON j SET "${fd_json}" version "\"3\"")
 fd_refuses("version \"3\"" version_string "${j}"
-           "R1: version is the string '3', not a whole number of at least 3;R7: cmake --list-presets=all fails")
+           "presets: 2 problems in;R1: version is the string '3', not a whole number of at least 3;R7: cmake --list-presets=all fails")
+string(JSON j SET "${fd_json}" version 3.5)
+fd_refuses("version 3.5" version_fraction "${j}" "R1: version is 3.5, not a whole number of at least 3")
 string(JSON j REMOVE "${fd_json}" version)
 fd_refuses("no version" version_none "${j}" "R1: there is no version")
 # The included file defines a visible preset of its own, which cmake lists and R2 to R6 would not read.
@@ -377,6 +420,10 @@ set_member(j configure linux-arm64 condition rhs "\"Darwin\"")
 fd_refuses("a host preset with another condition" host_condition "${j}"
            "R3: the condition of the host preset 'linux-arm64' is not \${hostSystemName} equals Linux")
 set(j "${fd_json}")
+set_member(j configure macos-arm64 condition type "\"notEquals\"")
+fd_refuses("a host preset whose condition is notEquals" host_not_equals "${j}"
+           "R3: the condition of the host preset 'macos-arm64' is not \${hostSystemName} equals Darwin")
+set(j "${fd_json}")
 set_member(j configure macos-arm64 binaryDir "\"\${sourceDir}/out/\${presetName}\"")
 fd_refuses("a host preset with a binaryDir" host_dir "${j}"
            "R3: the host preset 'macos-arm64' sets a binaryDir, and base is the one place for it")
@@ -416,6 +463,11 @@ set(j "${fd_json}")
 set_member(j configure asan cacheVariables CMAKE_CXX_FLAGS "\"-O1\"")
 fd_refuses("a kind preset with a third variable" kind_third "${j}"
            "R4: the kind preset 'asan' sets the cache variable CMAKE_CXX_FLAGS, ${nothing_else}")
+# Within cacheVariables, $comment is a cache variable of that name, even from version 10.
+string(JSON j SET "${fd_json}" version 10)
+set_member(j configure debug cacheVariables "\$comment" "\"the build type\"")
+fd_refuses("a kind preset with \$comment among its cacheVariables" kind_comment "${j}"
+           "R4: the kind preset 'debug' sets the cache variable \$comment, ${nothing_else}")
 set(j "${fd_json}")
 set_member(j configure relwithdebinfo generator "\"Ninja\"")
 fd_refuses("a kind preset with another member" kind_member "${j}"
@@ -500,6 +552,17 @@ remove_member(j test linux-arm64 inherits)
 fd_refuses("a host's test preset that does not inherit base" test_host_parent "${j}"
            "R6: the test preset 'linux-arm64' inherits '', not 'base'")
 set(j "${fd_json}")
+set_member(j build linux-x86_64 condition lhs "\"\$env{HOST}\"")
+fd_refuses("a host's build preset whose condition reads another value" build_host_lhs "${j}"
+           "R6: the condition of the build preset 'linux-x86_64' is not \${hostSystemName} equals Linux")
+set(j "${fd_json}")
+set_member(j test linux-arm64 inherits "[\"base\", \"macos-arm64\"]")
+set_member(j build debug-linux-arm64 inherits "[\"linux-arm64\", \"linux-x86_64\"]")
+set(needles
+    "R6: the test preset 'linux-arm64' inherits 'base, macos-arm64', not 'base'"
+    "R6: the build preset 'debug-linux-arm64' inherits 'linux-arm64, linux-x86_64', not 'linux-arm64'")
+fd_refuses("a host's test preset and a pair's build preset with a parent besides" r6_more_parents "${j}" "${needles}")
+set(j "${fd_json}")
 add_preset(j build "{ \"name\": \"everything\", \"inherits\": \"macos-arm64\", \"configurePreset\": \"debug-macos-arm64\" }")
 fd_refuses("a visible build preset that is no pair" build_extra "${j}"
            "R6: 'everything' is a visible build preset that is no pair of a kind and a host")
@@ -531,6 +594,66 @@ fd_refuses("a test preset besides base with execution" test_execution "${j}"
 set(j "${fd_json}")
 set_member(j test linux-x86_64 output "{ \"verbosity\": \"verbose\" }")
 fd_refuses("a host's test preset with output" test_output "${j}" "R6: the test preset 'linux-x86_64' sets output, ${test_place}")
+
+# ── what each preset holds ───────────────────────────────────────────────────
+# A setting where the shape gives it no place: an environment in base or in a host preset, which reaches every tree, or every tree of
+# the host, and which the guard cannot see; a pair's own toolchain; a host's own jobs; and a filter or targets that have a preset do
+# less than its tree holds.
+set(j "${fd_json}")
+set_member(j configure base environment "{ \"CC\": \"gcc-14\" }")
+set_member(j configure linux-arm64 environment "{ \"CXXFLAGS\": \"-fsanitize=thread\" }")
+set_member(j configure debug-linux-x86_64 toolchainFile "\"\${sourceDir}/cmake/gcc.cmake\"")
+set(needles
+    "R2: 'base' has 'environment', and base holds name, hidden and binaryDir"
+    "R3: the host preset 'linux-arm64' has 'environment', and a host preset of the configure presets holds name, hidden and condition"
+    "R5: 'debug-linux-x86_64' has 'toolchainFile', and a pair sets nothing of its own: it holds name, inherits, displayName and")
+fd_refuses("a setting in base, a host preset or a pair of the configure presets" configure_members "${j}" "${needles}")
+set(pair_holds "and a pair sets nothing of its own: it holds name, inherits, configurePreset, displayName and description")
+set(j "${fd_json}")
+set_member(j build macos-arm64 jobs 8)
+set_member(j test linux-x86_64 filter "{ \"exclude\": { \"name\": \"^slow_\" } }")
+set_member(j build release-linux-arm64 targets "[\"engine\"]")
+set_member(j test asan-linux-x86_64 filter "{ \"exclude\": { \"name\": \"^slow_\" } }")
+set(needles
+    "R6: the build preset 'macos-arm64' has 'jobs', and a host's build preset holds name, hidden and condition"
+    "R6: the test preset 'linux-x86_64' has 'filter', and a host's test preset holds name, hidden, condition and inherits"
+    "R6: the build preset 'release-linux-arm64' has 'targets', ${pair_holds}"
+    "R6: the test preset 'asan-linux-x86_64' has 'filter', ${pair_holds}")
+fd_refuses("a setting in a host's build or test preset, or in a pair's" build_test_members "${j}" "${needles}")
+# The test preset base: no parent, no filter, no environment, whose CTEST_NO_TESTS_ACTION overrides noTestsAction, and no
+# configuration.
+set(j "${fd_json}")
+add_preset(j test "{ \"name\": \"extra\", \"hidden\": true }")
+set_member(j test base inherits "\"extra\"")
+set_member(j test base filter "{ \"include\": { \"label\": \"fast\" } }")
+set_member(j test base environment "{ \"CTEST_NO_TESTS_ACTION\": \"ignore\" }")
+set_member(j test base configuration "\"Debug\"")
+set(needles
+    "R6: the test preset 'base' inherits 'extra', and base inherits nothing"
+    "R6: the test preset 'base' has 'filter', which runs only the tests that it matches, and base runs every test of the tree"
+    "R6: the test preset 'base' has 'environment', which reaches ctest itself, whose CTEST_NO_TESTS_ACTION overrides"
+    "R6: the test preset 'base' has 'configuration', and the test preset base holds name, hidden, output and execution")
+fd_refuses("the test preset base with members that are not its own" test_base_members "${j}" "${needles}")
+# Test settings in base that run fewer tests than the tree holds, or none, or pass a test that fails.
+set(j "${fd_json}")
+set_member(j test base execution showOnly "\"human\"")
+set_member(j test base execution stopOnFailure true)
+set_member(j test base execution enableFailover true)
+set_member(j test base execution repeat "{ \"mode\": \"until-pass\", \"count\": 3 }")
+set(needles
+    "R6: the test preset 'base' sets execution.showOnly, which lists the tests and runs none"
+    "R6: the test preset 'base' sets execution.stopOnFailure, which stops the run at its first failure"
+    "R6: the test preset 'base' sets execution.enableFailover, which resumes a run cut short with only the tests that it had not"
+    "R6: the test preset 'base' sets execution.repeat in the mode 'until-pass', which runs a test that fails or hangs again")
+fd_refuses("test settings in base that run fewer tests, or none, or pass a failure" test_base_fewer "${j}" "${needles}")
+# One that version 12 of the file adds, and one that the check does not know; CMake refuses both in a file of version 3.
+set(j "${fd_json}")
+set_member(j test base execution testPassthroughArguments "[\"--gtest_list_tests\"]")
+set_member(j test base output colour true)
+set(needles
+    "R6: the test preset 'base' sets execution.testPassthroughArguments, which gives every test arguments"
+    "R6: the test preset 'base' sets output.colour, which this check does not know")
+fd_refuses("a test setting of version 12, and one that the check does not know" test_base_unknown "${j}" "${needles}")
 
 # cryptocogs' build and test presets as they are: each pair carries its host's condition, and each test preset the settings.
 set(j "${cc_json}")
@@ -598,6 +721,17 @@ set(needles
     "R8: README.md:${line_3}: --build build builds build itself")
 fd_refuses("a README that builds in build, spelled otherwise" readme_spellings "${fd_json}" "${needles}"
            "${fd_readme}cmake -S . -B ./build\ncmake -Bbuild\ncmake --build build/ -j8\n")
+set(needles
+    "R8: README.md:${line_1}: cd build enters build itself"
+    "R8: README.md:${line_2}: -B build configures build itself"
+    "R8: README.md:${line_3}: cd build enters build itself"
+    "R8: README.md:${line_3}: --build build builds build itself")
+string(CONCAT readme "${fd_readme}mkdir build && cd build && cmake .. && cmake --build .\n" "cmake -B \"build\"\n"
+                     "cd './build/' && cmake --build 'build'\n")
+fd_refuses("a README that enters build, or quotes it" readme_entered "${fd_json}" "${needles}" "${readme}")
+fd_refuses("a README that names a tree below another directory's build" readme_nested "${fd_json}"
+           "R8: README.md:${line_1}: names 'x64-Debug', which is no configure preset"
+           "${fd_readme}cmake --build out/build/x64-Debug\n")
 file(MAKE_DIRECTORY "${scratch}/flywheel_dag/guide")
 expect(fail "a document that is not there, and one that is a directory" "R8: NOTES.md cannot be read;R8: guide cannot be read"
        "-DSOURCE_DIR=${scratch}/flywheel_dag" "${host_arg}" "-DKINDS=${fd_kinds}" -DSANITIZE_OPTION=EXAMPLE_SANITIZE
@@ -631,6 +765,9 @@ expect(fail "no HOST_SYSTEM_NAME" "HOST_SYSTEM_NAME is not set" "${tree}" "-DKIN
 expect(fail "no KINDS" "KINDS is not set" "${tree}" "${host_arg}")
 expect(fail "a SOURCE_DIR that is no directory" "SOURCE_DIR is '${scratch}/gone', which is not a directory"
        "-DSOURCE_DIR=${scratch}/gone" "${host_arg}" -DKINDS=debug:Debug)
+expect(fail "a HOST_SYSTEM_NAME that is no host's system"
+       "HOST_SYSTEM_NAME is 'Windows', which is not Darwin or Linux, the systems of the hosts that the presets are for"
+       "${tree}" -DHOST_SYSTEM_NAME=Windows "-DKINDS=${fd_kinds}" -DSANITIZE_OPTION=EXAMPLE_SANITIZE)
 set(needles
     "KINDS has 'debug', which is not <kind>:<build-type> or <kind>:<build-type>:<mode>"
     "KINDS has 'debug:Debug:asan:x', which is not"
