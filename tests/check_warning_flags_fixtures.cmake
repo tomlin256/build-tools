@@ -26,25 +26,27 @@
 #     outside _deps, which is not there and is read without a warning; a dependency that carries -Wall, -Wextra and -Werror of its
 #     own, and one with -Wpedantic only inside a quoted argument; the tree read through a SOURCE_DIR that is a link to the checkout,
 #     through a BINARY_DIR that is a link to the tree, and a database that names the project's files through a link to the
-#     checkout; a unit of the project with negations of the flags before them, and one between two occurrences of its flag, one
-#     with -Wno-error and -Wno-error=<name> after the flags with the option off, and one with -Wno-error=<name> that a later
-#     -Werror=<name> makes an error again; a dependency's unit with -w, and with a flag of its own undone; a parent's tree, its
-#     PARENT_UNIT given through a link, and one whose own unit has -w and -Wno-error=<name>;
+#     checkout; a unit of the project with system directories in a _deps, at the top of the checkout, the _deps itself, in another
+#     tree's and in the tree's own, and below the tree, and one with system directories outside the checkout, one of them not there,
+#     and the checkout's by -I and -iquote; a dependency's unit with -w, a flag of its own undone and the checkout as a system
+#     directory; a parent's tree, its PARENT_UNIT given through a link, and one whose own unit has -w and -Wno-error=<name>;
 #   - refuses, naming the unit, the entry or the directory and the reason: a unit of the project without each flag, -Werror with the
 #     option on among them, with -Werror with the option off, and with its flags only inside a quoted argument; a unit of the
-#     project with -w before its flags, with --no-warnings after them, with each negation of a flag after the flag, -Wno-all,
-#     -Wno-extra, -Wno-pedantic, -Wno-error, -Wno-error=deprecated-declarations, also with the option off, and
-#     -Wno-deprecated-declarations, with -Wno-all and without -Wall, named for the lack alone, and with -Wno-error=<name> before its
-#     flags with the option on; a directory of DIRECTORIES that holds no unit; a tree with no dependency's unit; a dependency's unit
-#     with -Wpedantic, and one in another tree's _deps with -Werror=deprecated-declarations; in a parent's tree, the project's unit
-#     with each flag, the parent's own unit with one, and a dependency's unit with -Werror of its own; a PARENT_UNIT that is no unit;
-#     fewer units of the project, and fewer units of a parent's tree, than MIN_UNITS; an entry with no "file", named by its index,
-#     one whose "file" is not a full path, and one with no "command"; no database, and one that is not an array; a database all on
-#     one line, and one whose split at CMake's line breaks would mislead, each read an entry at a time and refused for its one
-#     defect; and a tree with seven of these, every one named in one run. The advice on giving the flags follows only a unit that
-#     carries them wrongly. Refused alone, having read no unit: no CMakeCache.txt, one that names no CMAKE_CACHEFILE_DIR, a tree
-#     configured in a container, at a path that is not here, and a copy of a tree, whose cache names the tree that it was copied
-#     from;
+#     project with -w before its flags, with --no-warnings after them, with -Wno-unused-parameter before them, and with -Wno-error
+#     and -Wno-error=deprecated-declarations after them with the option off; a unit of the project that takes a directory of the
+#     checkout as a system one, by each of -isystem, -idirafter, -isystem-after, -cxx-isystem, -iwithsysroot, -iframework and
+#     -iframeworkwithsysroot, by -isystem and -isystem-after joined to the checkout, by a relative -isystem read against the entry's
+#     "directory", and by one named through a link; one with a relative -isystem and no "directory"; one with
+#     --system-header-prefix in either spelling; a directory of DIRECTORIES that holds no unit; a tree with no dependency's unit; a
+#     dependency's unit with -Wpedantic, and one in another tree's _deps with -Werror=deprecated-declarations; in a parent's tree,
+#     the project's unit with each flag, the parent's own unit with one, and a dependency's unit with -Werror of its own; a
+#     PARENT_UNIT that is no unit; fewer units of the project, and fewer units of a parent's tree, than MIN_UNITS; an entry with no
+#     "file", named by its index, one whose "file" is not a full path, and one with no "command"; no database, and one that is not
+#     an array; a database all on one line, and one whose split at CMake's line breaks would mislead, each read an entry at a time
+#     and refused for its one defect; and a tree with seven of these, every one named in one run. The advice on giving the flags
+#     follows only a unit that carries them wrongly. Refused alone, having read no unit: no CMakeCache.txt, one that names no
+#     CMAKE_CACHEFILE_DIR, a tree configured in a container, at a path that is not here, and a copy of a tree, whose cache names the
+#     tree that it was copied from;
 #   - the flags come from the module beside the check: an id that gets none from it, in either kind of tree, is refused, naming the
 #     id, and a stand-in module that gives another list makes the check ask for that one;
 #   - the usage, each refusal naming the parameter and the usage: no arguments, which names the six of a project's tree; each of
@@ -130,8 +132,8 @@ endfunction()
 # entry(<file> <object> <text> [<kind>]): appends to the caller's body the entry of a unit, in CMake's layout: its "directory" is
 # the caller's dir, its "command" compiles <file> into <object> with <text> among other arguments, its "file" is <file>, and its
 # "output" <object>. <kind> is FILE_GONE for an entry with no "file", ARGUMENTS for one with an "arguments" array in place of its
-# "command", and RELATIVE for one whose "file" is <file> below the checkout, as a relative path. ARGV3 is read only where it was
-# given: a function sees its caller's variables, the caller's own ARGV3 among them.
+# "command", RELATIVE for one whose "file" is <file> below the checkout, as a relative path, and DIRECTORY_GONE for one with no
+# "directory". ARGV3 is read only where it was given: a function sees its caller's variables, the caller's own ARGV3 among them.
 function(entry file object text)
     set(kind "")
     if(ARGC GREATER 3)
@@ -147,7 +149,10 @@ function(entry file object text)
     else()
         json(file_text "${file}")
     endif()
-    string(APPEND body "${separator}{\n  \"directory\": ${directory},\n")
+    string(APPEND body "${separator}{\n")
+    if(NOT kind STREQUAL "DIRECTORY_GONE")
+        string(APPEND body "  \"directory\": ${directory},\n")
+    endif()
     if(kind STREQUAL "ARGUMENTS")
         json(compiler "/usr/bin/c++")
         string(APPEND body "  \"arguments\": [${compiler}, \"-c\", ${file_text}],\n")
@@ -162,8 +167,8 @@ function(entry file object text)
     set(separator ",\n" PARENT_SCOPE)
 endfunction()
 
-# tree(<name> [OFF] [PARENT] [NO_EXAMPLES] [NO_DEPS] [NO_FILE] [NO_COMMAND] [RELATIVE_FILE] [LINKED] [OWN3 <text>] [CONSUMER <text>]
-#      [DEP1 <text>] [DEP_AT <place> [DEP3 <text>]]): writes a build tree, and sets <name> to its path.
+# tree(<name> [OFF] [PARENT] [NO_EXAMPLES] [NO_DEPS] [NO_FILE] [NO_COMMAND] [RELATIVE_FILE] [NO_DIRECTORY] [LINKED] [OWN3 <text>]
+#      [CONSUMER <text>] [DEP1 <text>] [DEP_AT <place> [DEP3 <text>]]): writes a build tree, and sets <name> to its path.
 #
 # A project's tree is <checkout>/build/<name>, and its compile_commands.json lists the project's units 1 to 10, with the list of
 # the option on, or OFF's, and with OWN3 in unit 3's flags' place; NO_EXAMPLES leaves 9 and 10 out. A parent's tree, PARENT, is
@@ -171,11 +176,11 @@ endfunction()
 # to 4, taken in, with no flags, or OWN3 for unit 3. Both list then the units of a dependency in the tree's _deps, d1.cpp with DEP1
 # as its flags and d2.cpp with none, unless NO_DEPS, and d3.cpp with DEP3, where DEP_AT says: checkout-deps, other-tree and
 # outside, its sources above, or generated, <tree>/generated, where no file is. NO_FILE takes unit 5's "file" away, NO_COMMAND gives
-# unit 4 an "arguments" array in place of its "command", RELATIVE_FILE gives unit 6 a "file" relative to the checkout, and LINKED
-# names the project's units through a link to the checkout. Its CMakeCache.txt is as CMake writes it, with the tree's directory in
-# CMAKE_CACHEFILE_DIR, among other entries.
+# unit 4 an "arguments" array in place of its "command", RELATIVE_FILE gives unit 6 a "file" relative to the checkout, NO_DIRECTORY
+# takes unit 3's "directory" away, and LINKED names the project's units through a link to the checkout. Its CMakeCache.txt is as
+# CMake writes it, with the tree's directory in CMAKE_CACHEFILE_DIR, among other entries.
 function(tree name)
-    cmake_parse_arguments(PARSE_ARGV 1 arg "OFF;PARENT;NO_EXAMPLES;NO_DEPS;NO_FILE;NO_COMMAND;RELATIVE_FILE;LINKED"
+    cmake_parse_arguments(PARSE_ARGV 1 arg "OFF;PARENT;NO_EXAMPLES;NO_DEPS;NO_FILE;NO_COMMAND;RELATIVE_FILE;NO_DIRECTORY;LINKED"
                           "OWN3;CONSUMER;DEP1;DEP_AT;DEP3" "")
     if(arg_PARENT)
         set(dir "${parent_dir}/build/${name}")
@@ -218,6 +223,8 @@ function(tree name)
             set(kind FILE_GONE)
         elseif(i EQUAL 6 AND arg_RELATIVE_FILE)
             set(kind RELATIVE)
+        elseif(i EQUAL 3 AND arg_NO_DIRECTORY)
+            set(kind DIRECTORY_GONE)
         endif()
         entry("${base}/${sub_${i}}/u${i}.cpp" "CMakeFiles/app.dir/u${i}.cpp.o" "${text}" ${kind})
     endforeach()
@@ -367,10 +374,10 @@ set(u3 "src/u3.cpp")
 # ── accepts ──────────────────────────────────────────────────────────────────
 tree(on)
 set(carried "the 10 units of the project carry ${five_text} (4 below src, 4 below tests, 2 below examples)")
+set(kept "with nothing that undoes them and no directory of the project taken as a system one")
 foreach(value IN ITEMS ON yes)
     scan_project("a project's tree, the option ${value}" PASS
-                 "${carried}, none of them undone, and none of the 2 units of the dependencies carries ${markers}" "${on}"
-                 AS_ERRORS ${value})
+                 "${carried}, ${kept}, and none of the 2 units of the dependencies carries ${markers}" "${on}" AS_ERRORS ${value})
 endforeach()
 
 tree(off OFF)
@@ -403,25 +410,24 @@ scan_project("a BINARY_DIR that is a link to the tree" PASS "${carried}" "${scra
 tree(linked LINKED)
 scan_project("a database that names the project's files through a link to the checkout" PASS "${carried}" "${linked}")
 
-# GCC and Clang take the later of a flag and its negation: a negation before the flag's last occurrence leaves it in effect.
+# A system directory that is not the project's: in a _deps, at the top of the checkout, the _deps itself, in another tree's and in
+# the tree's own, joined to its option or not; below the tree, where the build writes; outside the checkout, one of them not there.
 list(JOIN five "  " own3)
-set(negations -Wno-all -Wno-extra -Wno-pedantic -Wno-error -Wno-error=deprecated-declarations -Wno-deprecated-declarations)
-list(JOIN negations "  " before)
-tree(undone_before OWN3 "${before}  ${own3}  -Wno-extra  -Wextra")
-scan_project("negations of the flags before them, and one between two occurrences of its flag" PASS
-             "${carried}, none of them undone" "${undone_before}")
+set(system_deps "${checkout}/build/system_deps")
+string(CONCAT text "${own3}  -isystem \"${place_checkout-deps}\"  -isystem \"${checkout}/_deps\"  \"-isystem${place_other-tree}\"  "
+                   "-idirafter \"${system_deps}/_deps/dep-src\"  -isystem \"${system_deps}/generated\"")
+tree(system_deps OWN3 "${text}")
+scan_project("a unit of the project with system directories in a _deps and below the tree" PASS "${carried}, ${kept}"
+             "${system_deps}")
+string(CONCAT text "${own3}  -isystem \"${place_outside}\"  -iframework \"${scratch}/nowhere/Frameworks\"  "
+                   "-I \"${checkout}/src\"  -iquote \"${checkout}/tests\"")
+tree(system_outside OWN3 "${text}")
+scan_project("a unit of the project with system directories outside the checkout, and the checkout's by -I and -iquote" PASS
+             "${carried}, ${kept};!does not refer to an existing path" "${system_outside}")
 
-list(JOIN four "  " own3_off)
-tree(off_no_error OFF OWN3 "${own3_off}  -Wno-error  -Wno-error=unused-variable")
-scan_project("-Wno-error and -Wno-error=<name> after the flags, the option off" PASS
-             "the 10 units of the project carry ${four_text} and not -Werror" "${off_no_error}" AS_ERRORS OFF)
-
-tree(error_again OWN3 "-Wno-error=unused-variable  ${own3}  -Werror=unused-variable")
-scan_project("-Wno-error=<name> that a later -Werror=<name> makes an error again" PASS "${carried}, none of them undone"
-             "${error_again}")
-
-tree(dep_undone DEP1 "-Wall  -Wno-all  -w  -Werror  -Wno-error=unused-variable")
-scan_project("a dependency's unit with -w, and with a flag of its own undone" PASS "${carried}" "${dep_undone}")
+tree(dep_undone DEP1 "-Wall  -Wno-all  -w  -Werror  -Wno-error=unused-variable  -isystem \"${checkout}/src\"")
+scan_project("a dependency's unit with -w, a flag of its own undone and the checkout as a system directory" PASS "${carried}"
+             "${dep_undone}")
 
 tree(parent PARENT)
 scan_parent("a parent's tree" PASS "none of its 7 units carries ${five_text}, and ${consumer} is one of them" "${parent}")
@@ -452,7 +458,7 @@ tree(own_quoted OWN3 "\"-DNOTE=built with ${five_text}\"")
 scan_project("a unit of the project with its flags only inside a quoted argument" FAIL
              "${u3}: the project's unit has no ${five_list}" "${own_quoted}")
 
-# A flag undone. -w and --no-warnings silence every warning wherever they stand, as one from CXXFLAGS in the environment, ahead of
+# A flag undone: -w, --no-warnings and any -Wno- option, each wherever it stands, as one from CXXFLAGS in the environment, ahead of
 # the flags, does.
 tree(own_w OWN3 "-w  ${own3}")
 scan_project("a unit of the project with -w before its flags" FAIL
@@ -460,37 +466,50 @@ scan_project("a unit of the project with -w before its flags" FAIL
 tree(own_no_warnings OWN3 "${own3}  --no-warnings")
 scan_project("a unit of the project with --no-warnings after its flags" FAIL
              "1 problem;${u3}: the project's unit has --no-warnings, which silences every warning" "${own_no_warnings}")
+tree(own_negation OWN3 "-Wno-unused-parameter  ${own3}")
+scan_project("a unit of the project with -Wno-unused-parameter before its flags" FAIL
+             "1 problem;${u3}: the project's unit has -Wno-unused-parameter, and a -Wno- option can undo the flags;${advice}"
+             "${own_negation}")
+list(JOIN four "  " own3_off)
+tree(own_negations_off OFF OWN3 "${own3_off}  -Wno-error  -Wno-error=deprecated-declarations")
+scan_project("a unit of the project with -Wno-error and -Wno-error=deprecated-declarations after its flags, the option off" FAIL
+             "1 problem;${u3}: the project's unit has -Wno-error, -Wno-error=deprecated-declarations, and a -Wno- option"
+             "${own_negations_off}" AS_ERRORS OFF)
 
+# A directory of the project taken as a system one: by each option, as the next argument and, for the two whose names begin alike,
+# joined to it; relative, read against the entry's "directory"; through a link to the checkout. --system-header-prefix in either
+# spelling.
+set(system_text "which takes a directory of the project as a system one")
 set(k 0)
-foreach(pair IN ITEMS -Wall:-Wno-all -Wextra:-Wno-extra -Wpedantic:-Wno-pedantic -Werror:-Wno-error
-                      -Werror=deprecated-declarations:-Wno-error=deprecated-declarations
-                      -Werror=deprecated-declarations:-Wno-deprecated-declarations)
+foreach(option IN ITEMS -isystem -idirafter -isystem-after -cxx-isystem -iwithsysroot -iframework -iframeworkwithsysroot)
     math(EXPR k "${k} + 1")
-    string(REPLACE ":" ";" pair "${pair}")
-    list(GET pair 0 flag)
-    list(GET pair 1 negation)
-    tree(undone_${k} OWN3 "${own3}  ${negation}")
-    scan_project("a unit of the project with ${negation} after ${flag}" FAIL
-                 "1 problem;${u3}: the project's unit has ${negation} after ${flag}, undoing it;${advice}" "${undone_${k}}")
+    tree(system_${k} OWN3 "${own3}  ${option} \"${checkout}/src\"")
+    scan_project("a unit of the project with ${option} of a directory of the checkout" FAIL
+                 "1 problem;${u3}: the project's unit has ${option} ${checkout}/src, ${system_text};${advice}" "${system_${k}}")
 endforeach()
-
-set(rest ${five})
-list(REMOVE_ITEM rest -Wall)
-list(JOIN rest "  " without_wall)
-tree(negation_alone OWN3 "${without_wall}  -Wno-all")
-scan_project("a unit of the project with -Wno-all and without -Wall, named for the lack alone" FAIL
-             "1 problem;${u3}: the project's unit has no -Wall;!undoing" "${negation_alone}")
-
-tree(undone_off OFF OWN3 "${own3_off}  -Wno-error=deprecated-declarations")
-scan_project("a unit of the project with -Wno-error=deprecated-declarations after its flag, the option off" FAIL
-             "1 problem;${u3}: the project's unit has -Wno-error=deprecated-declarations after -Werror=deprecated-declarations"
-             "${undone_off}" AS_ERRORS OFF)
-
-# Against -Werror, -Wno-error=<name> wins wherever it stands.
-tree(exempt_before OWN3 "-Wno-error=unused-variable  ${own3}")
-set(needles "1 problem" "${u3}: the project's unit has -Wno-error=unused-variable, which keeps those warnings from being errors"
-            "wherever -Werror stands" "${advice}")
-scan_project("a unit of the project with -Wno-error=<name> before its flags, the option on" FAIL "${needles}" "${exempt_before}")
+foreach(option IN ITEMS -isystem -isystem-after)
+    math(EXPR k "${k} + 1")
+    tree(system_${k} OWN3 "${own3}  \"${option}${checkout}\"")
+    scan_project("a unit of the project with ${option} joined to the checkout" FAIL
+                 "1 problem;${u3}: the project's unit has ${option}${checkout}, ${system_text}" "${system_${k}}")
+endforeach()
+tree(system_relative OWN3 "${own3}  -isystem ../../src")
+scan_project("a unit of the project with -isystem of a relative directory, read against the entry's \"directory\"" FAIL
+             "1 problem;${u3}: the project's unit has -isystem ../../src, ${system_text}" "${system_relative}")
+tree(system_linked OWN3 "${own3}  -isystem \"${scratch}/link-to-checkout/tests\"")
+scan_project("a unit of the project with -isystem of a directory of the checkout named through a link" FAIL
+             "1 problem;${u3}: the project's unit has -isystem ${scratch}/link-to-checkout/tests, ${system_text}" "${system_linked}")
+tree(system_no_directory NO_DIRECTORY OWN3 "${own3}  -isystem src")
+set(needles "1 problem" "${u3}: the project's unit has -isystem src, a relative directory, and no \"directory\" in its entry"
+            "!${advice}")
+scan_project("a unit of the project with -isystem of a relative directory, and no \"directory\"" FAIL "${needles}"
+             "${system_no_directory}")
+tree(prefix_joined OWN3 "${own3}  --system-header-prefix=src/")
+scan_project("a unit of the project with --system-header-prefix=<prefix>" FAIL
+             "1 problem;${u3}: the project's unit has --system-header-prefix=src/, which makes a header" "${prefix_joined}")
+tree(prefix_separate OWN3 "${own3}  --system-header-prefix  src/")
+scan_project("a unit of the project with --system-header-prefix <prefix>" FAIL
+             "1 problem;${u3}: the project's unit has --system-header-prefix src/, which makes a header" "${prefix_separate}")
 
 tree(no_examples NO_EXAMPLES)
 scan_project("a directory of DIRECTORIES that holds no unit" FAIL

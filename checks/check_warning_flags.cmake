@@ -24,18 +24,20 @@
 # A project's tree. A unit is the project's when its file, by real path, is below SOURCE_DIR, not below BINARY_DIR, and not below a
 # directory named _deps inside SOURCE_DIR: a tree fetches a dependency into its own _deps, and a tree that takes a dependency's
 # sources from another tree finds them in that tree's _deps, below the checkout too. Any other unit is a dependency's, wherever its
-# file is. A file that is not there, as a source that the build generates, is taken by its path as written.
+# file is. A directory is the project's by the same rule, and a file or a directory that is not there, as a source that the build
+# generates, is taken by its path as written.
 #
 #   - Each of the project's units carries every flag of the list, and -Werror only where the list has it: a unit with -Werror is
 #     refused where WARNINGS_AS_ERRORS is false.
-#   - Each of the project's units keeps the flags in effect. It has no -w, nor --no-warnings, its long form: either silences every
-#     warning wherever it stands, those that -Werror makes errors too. GCC and Clang take the later of a flag and its negation, so
-#     that a negation after the flag's last occurrence undoes the flag and is refused, and one before it, as from CXXFLAGS in the
-#     environment, which CMake puts ahead of a target's options, is not. The negations are derived from the list, with no list of
-#     them here: -Wno-<name> for -W<name>, -Wno-error=<name> and -Wno-<name> for -Werror=<name>, and -Wno-error for -Werror. Where
-#     the list holds -Werror, an argument -Wno-error=<name> keeps the warnings of <name> from being errors wherever it stands, and
-#     is refused unless a later -Werror=<name> makes them errors again. Clang also takes a group that holds a flag's warnings to
-#     undo the flag, as -Wno-everything does every flag and -Wno-deprecated -Werror=deprecated-declarations; no group is read.
+#   - Each of the project's units keeps the flags in effect: it has no -w or --no-warnings, which silence every warning, and no
+#     argument that starts with -Wno-, each wherever it stands. GCC gives a more specific option priority over a less specific one
+#     whatever their order, as -Wno-unused-parameter over -Wextra, and Clang's groups, as -Wno-everything, undo the flags in ways
+#     that no list of exact negations can follow.
+#   - No unit of the project takes a directory of the project as a system directory, whose headers' warnings the compiler
+#     silences, as a library that marks its include directory SYSTEM for its users does to its own tests: none names one after
+#     -isystem, -idirafter, -isystem-after, -cxx-isystem, -iwithsysroot, -iframework or -iframeworkwithsysroot, joined to the option
+#     or as the next argument, a relative one read against the entry's "directory", and none has --system-header-prefix, in
+#     either spelling.
 #   - Each directory of DIRECTORIES, a path relative to SOURCE_DIR, holds one of the project's units, and there are at least
 #     MIN_UNITS of them, so that a wrong SOURCE_DIR, a directory that the tree stops building or a new layout cannot pass by
 #     finding none.
@@ -57,14 +59,16 @@
 # from. BINARY_DIR is read only where the tree was configured, the directory that its CMakeCache.txt names in CMAKE_CACHEFILE_DIR,
 # the two compared by real path, so that a link in either is no false refusal: a tree configured at another path, as in a container,
 # or moved or copied since, is refused unread, and so is one whose CMakeCache.txt is not there or names no such directory. Its
-# compile_commands.json must be there, and each entry must have a "file", a full path, as CMake writes every one, and a "command".
+# compile_commands.json must be there, and each entry must have a "file", a full path, as CMake writes every one, and a "command",
+# and a "directory", a full path, where a unit of the project names a relative system directory.
 # The database is split into its entries where CMake ends one and begins the next, and read an entry at a time where that split
 # does not hold.
 #
 # Every problem is reported in one run, each naming its unit, a unit of the project by its path below SOURCE_DIR and any other by
 # its file, or its entry or its directory, and then the check fails; what it cannot read is reported with what to do, and the advice
-# on giving the flags follows only a unit that carries them where it must not, lacks them or undoes them. A parameter that is
-# missing, empty or wrong is refused, each one named, with the usage. A pass says what it read.
+# on giving the flags follows only a unit that carries them where it must not, lacks them, undoes them or takes a directory of the
+# project as a system one. A parameter that is missing, empty or wrong is refused, each one named, with the usage. A pass says what
+# it read.
 #
 # BINARY_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a project's tree's place and
 # must fail here.
@@ -262,11 +266,37 @@ function(held out arguments)
     set(${out} "${found}" PARENT_SCOPE)
 endfunction()
 
+# real(<path> <out>): <path>, a full path, by its real path where it is there, and as written, normalized, where it is not.
+function(real path out)
+    if(EXISTS "${path}")
+        file(REAL_PATH "${path}" path)
+    else()
+        cmake_path(SET path NORMALIZE "${path}")
+    endif()
+    set(${out} "${path}" PARENT_SCOPE)
+endfunction()
+
+# ours(<path> <out> <relative>): sets <out> to TRUE where <path>, a real path that real() gave, is the project's, below SOURCE_DIR,
+# not below BINARY_DIR and not below a directory named _deps inside SOURCE_DIR, and to FALSE where it is not; and <relative> to
+# its path relative to SOURCE_DIR, where it is below SOURCE_DIR.
+function(ours path out relative)
+    set(mine FALSE)
+    set(below "")
+    cmake_path(IS_PREFIX real_source "${path}" NORMALIZE in_source)
+    cmake_path(IS_PREFIX real_binary "${path}" NORMALIZE in_binary)
+    if(in_source AND NOT in_binary)
+        file(RELATIVE_PATH below "${real_source}" "${path}")
+        if(NOT below MATCHES "(^|/)_deps(/|$)")
+            set(mine TRUE)
+        endif()
+    endif()
+    set(${out} ${mine} PARENT_SCOPE)
+    set(${relative} "${below}" PARENT_SCOPE)
+endfunction()
+
 # check_undoing(<name> <arguments>): appends to the caller's problems a line, naming <name>, where <arguments>, a list that
-# arguments_of gave of a unit of the project, holds -w or --no-warnings; one for each flag of the list that an argument after the
-# flag's last occurrence undoes; and, where the list holds -Werror, one for its arguments -Wno-error=<name> that no later
-# -Werror=<name> follows, other than those whose -Werror=<name> is a flag of the list, which the line for that flag names. It sets
-# the caller's misflagged to TRUE where it appends a line.
+# arguments_of gave of a unit of the project, holds -w or --no-warnings, and one where it holds arguments that start with -Wno-.
+# It sets the caller's misflagged to TRUE where it appends a line.
 function(check_undoing name arguments)
     held(silencing "${arguments}" -w --no-warnings)
     if(NOT silencing STREQUAL "")
@@ -275,51 +305,75 @@ function(check_undoing name arguments)
                                "that -Werror makes errors too\n")
         set(misflagged TRUE PARENT_SCOPE)
     endif()
-    foreach(flag IN LISTS flags)
-        if(flag STREQUAL "-Werror")
-            set(negations -Wno-error)
-        elseif(flag MATCHES "^-Werror=(.+)$")
-            set(negations "-Wno-error=${CMAKE_MATCH_1}" "-Wno-${CMAKE_MATCH_1}")
-        elseif(flag MATCHES "^-W(.+)$")
-            set(negations "-Wno-${CMAKE_MATCH_1}")
+    set(negations "")
+    foreach(argument IN LISTS arguments)
+        if(argument MATCHES "^-Wno-")
+            list(APPEND negations "${argument}")
+        endif()
+    endforeach()
+    if(NOT negations STREQUAL "")
+        list(JOIN negations ", " text)
+        decode("${text}" text)
+        string(APPEND problems "  ${name}: the project's unit has ${text}, and a -Wno- option can undo the flags wherever it "
+                               "stands\n")
+        set(misflagged TRUE PARENT_SCOPE)
+    endif()
+    set(problems "${problems}" PARENT_SCOPE)
+endfunction()
+
+# check_system(<name> <arguments> <directory>): appends to the caller's problems a line, naming <name> and the argument, for each
+# argument of <arguments>, a list that arguments_of gave of a unit of the project, that takes a directory of the project as a
+# system directory, a relative one read against <directory>, the entry's "directory", and for each --system-header-prefix. A
+# system directory's option is followed by the directory, joined to it or as the next argument; a longer option comes before a
+# shorter one that begins it, so that -isystem-after is not -isystem joined to "-after". It sets the caller's misflagged to TRUE
+# where it appends a line.
+function(check_system name arguments directory)
+    set(options "-isystem-after|-cxx-isystem|-iframeworkwithsysroot|-iframework|-iwithsysroot|-idirafter|-isystem")
+    set(pending "")
+    foreach(argument IN LISTS arguments)
+        if(NOT pending STREQUAL "")
+            set(option "${pending}")
+            set(value "${argument}")
+            set(shown "${pending} ${argument}")
+            set(pending "")
+        elseif(argument STREQUAL "--system-header-prefix" OR argument MATCHES "^(${options})$")
+            set(pending "${argument}")
+            continue()
+        elseif(argument MATCHES "^--system-header-prefix")
+            set(option "--system-header-prefix")
+            set(shown "${argument}")
+        elseif(argument MATCHES "^(${options})(.+)$")
+            set(option "${CMAKE_MATCH_1}")
+            set(value "${CMAKE_MATCH_2}")
+            set(shown "${argument}")
         else()
             continue()
         endif()
-        set(seen FALSE)
-        set(undoing "")
-        foreach(argument IN LISTS arguments)
-            if(argument STREQUAL flag)
-                set(seen TRUE)
-                set(undoing "")
-            elseif(seen AND argument IN_LIST negations)
-                list(APPEND undoing "${argument}")
+        decode("${shown}" shown)
+        if(option STREQUAL "--system-header-prefix")
+            string(APPEND problems "  ${name}: the project's unit has ${shown}, which makes a header that an include names by the "
+                                   "prefix a system header, whose warnings the compiler silences\n")
+            set(misflagged TRUE PARENT_SCOPE)
+            continue()
+        endif()
+        decode("${value}" value)
+        if(NOT IS_ABSOLUTE "${value}")
+            if(NOT IS_ABSOLUTE "${directory}")
+                string(APPEND problems "  ${name}: the project's unit has ${shown}, a relative directory, and no \"directory\" in its "
+                                       "entry, the full path that CMake writes for every unit, to read it against: configure the "
+                                       "tree again\n")
+                continue()
             endif()
-        endforeach()
-        if(NOT undoing STREQUAL "")
-            list(JOIN undoing ", " text)
-            string(APPEND problems "  ${name}: the project's unit has ${text} after ${flag}, undoing it\n")
+            cmake_path(ABSOLUTE_PATH value BASE_DIRECTORY "${directory}" NORMALIZE)
+        endif()
+        real("${value}" value)
+        ours("${value}" mine relative)
+        if(mine)
+            string(APPEND problems "  ${name}: the project's unit has ${shown}, which takes a directory of the project as a system "
+                                   "one, whose headers' warnings the compiler silences\n")
             set(misflagged TRUE PARENT_SCOPE)
         endif()
     endforeach()
-    if(as_errors)
-        set(exempting "")
-        foreach(argument IN LISTS arguments)
-            if(argument MATCHES "^-Wno-error=(.+)$")
-                if(NOT "-Werror=${CMAKE_MATCH_1}" IN_LIST flags)
-                    list(APPEND exempting "${argument}")
-                endif()
-            elseif(argument MATCHES "^-Werror=(.+)$")
-                list(REMOVE_ITEM exempting "-Wno-error=${CMAKE_MATCH_1}")
-            endif()
-        endforeach()
-        if(NOT exempting STREQUAL "")
-            list(JOIN exempting ", " text)
-            decode("${text}" text)
-            string(APPEND problems "  ${name}: the project's unit has ${text}, which keeps those warnings from being errors wherever "
-                                   "-Werror stands\n")
-            set(misflagged TRUE PARENT_SCOPE)
-        endif()
-    endif()
     set(problems "${problems}" PARENT_SCOPE)
 endfunction()
 
@@ -392,27 +446,14 @@ if(units GREATER 0)
                                    "the tree again\n")
             continue()
         endif()
-        # A file that is not there, as a source that the build generates, is taken by its path as written.
-        if(EXISTS "${file}")
-            file(REAL_PATH "${file}" real_file)
-        else()
-            cmake_path(SET real_file NORMALIZE "${file}")
-        endif()
+        real("${file}" real_file)
         if(parent)
             set(name "${file}")
             if(real_file STREQUAL real_parent_unit)
                 set(parent_found TRUE)
             endif()
         else()
-            set(mine FALSE)
-            cmake_path(IS_PREFIX real_source "${real_file}" NORMALIZE in_source)
-            cmake_path(IS_PREFIX real_binary "${real_file}" NORMALIZE in_binary)
-            if(in_source AND NOT in_binary)
-                file(RELATIVE_PATH relative "${real_source}" "${real_file}")
-                if(NOT relative MATCHES "(^|/)_deps/")
-                    set(mine TRUE)
-                endif()
-            endif()
+            ours("${real_file}" mine relative)
             if(mine)
                 set(name "${relative}")
                 math(EXPR own "${own} + 1")
@@ -462,6 +503,11 @@ if(units GREATER 0)
                 set(misflagged TRUE)
             endif()
             check_undoing("${name}" "${arguments}")
+            string(JSON directory ERROR_VARIABLE no_directory GET "${entry_${i}}" directory)
+            if(no_directory)
+                set(directory "")
+            endif()
+            check_system("${name}" "${arguments}" "${directory}")
         else()
             held(found "${arguments}" ${markers})
             if(NOT found STREQUAL "")
@@ -529,13 +575,14 @@ if(NOT problems STREQUAL "")
         if(NOT as_errors)
             set(no_werror " and not -Werror")
         endif()
-        string(CONCAT advice "Each unit of the project must carry ${flags_text}${no_werror}, none of them undone by -w, by a negation "
-                             "after it or, under -Werror, by -Wno-error=<name>, and no unit of a dependency may carry "
-                             "${markers_text}. A project gives the list to the targets of its own directories, and to no "
+        string(CONCAT advice "Each unit of the project must carry ${flags_text}${no_werror}, with no -w, --no-warnings or -Wno- "
+                             "option and no directory of the project taken as a system one, and no unit of a dependency may "
+                             "carry ${markers_text}. A project gives the list to the targets of its own directories, and to no "
                              "dependency's, with build_tools_add_target_options(IN <directory>... COMPILE <flag>...) at the top "
                              "level once its last target is made: a target made after the call, or in a directory that the call "
-                             "does not name, has none of the flags. -w and -Wno-error=<name> take effect wherever they stand, as "
-                             "from CXXFLAGS in the environment, which CMake puts in CMAKE_CXX_FLAGS.")
+                             "does not name, has none of the flags. -w and a -Wno- option take effect wherever they stand, as from "
+                             "CXXFLAGS in the environment, which CMake puts in CMAKE_CXX_FLAGS; a target takes a directory as a "
+                             "system one where it, or a library that it links, marks the directory SYSTEM.")
     endif()
     message(FATAL_ERROR "${subject}: ${count} ${noun}, having read ${read}:\n${problems}${advice}")
 endif()
@@ -555,6 +602,7 @@ else()
     if(NOT as_errors)
         set(no_werror " and not -Werror")
     endif()
-    message(STATUS "${subject}: the ${own} units of the project carry ${flags_text}${no_werror} (${held_text}), none of them "
-                   "undone, and none of the ${theirs} units of the dependencies carries ${markers_text}")
+    message(STATUS "${subject}: the ${own} units of the project carry ${flags_text}${no_werror} (${held_text}), with nothing that "
+                   "undoes them and no directory of the project taken as a system one, and none of the ${theirs} units of the "
+                   "dependencies carries ${markers_text}")
 endif()

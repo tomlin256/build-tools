@@ -227,6 +227,7 @@ add_test(NAME test_workflow_options_fixtures
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/workflow_options
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_workflow_options_fixtures.cmake)
+
 # checks/check_warning_flags.cmake, over the trees of a project and of a parent project that the test writes, each a
 # compile_commands.json and a CMakeCache.txt, so that it needs no compiler.
 add_test(NAME test_warning_flags_fixtures
