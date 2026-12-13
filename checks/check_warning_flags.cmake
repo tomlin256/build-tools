@@ -28,6 +28,14 @@
 #
 #   - Each of the project's units carries every flag of the list, and -Werror only where the list has it: a unit with -Werror is
 #     refused where WARNINGS_AS_ERRORS is false.
+#   - Each of the project's units keeps the flags in effect. It has no -w, nor --no-warnings, its long form: either silences every
+#     warning wherever it stands, those that -Werror makes errors too. GCC and Clang take the later of a flag and its negation, so
+#     that a negation after the flag's last occurrence undoes the flag and is refused, and one before it, as from CXXFLAGS in the
+#     environment, which CMake puts ahead of a target's options, is not. The negations are derived from the list, with no list of
+#     them here: -Wno-<name> for -W<name>, -Wno-error=<name> and -Wno-<name> for -Werror=<name>, and -Wno-error for -Werror. Where
+#     the list holds -Werror, an argument -Wno-error=<name> keeps the warnings of <name> from being errors wherever it stands, and
+#     is refused unless a later -Werror=<name> makes them errors again. Clang also takes a group that holds a flag's warnings to
+#     undo the flag, as -Wno-everything does every flag and -Wno-deprecated -Werror=deprecated-declarations; no group is read.
 #   - Each directory of DIRECTORIES, a path relative to SOURCE_DIR, holds one of the project's units, and there are at least
 #     MIN_UNITS of them, so that a wrong SOURCE_DIR, a directory that the tree stops building or a new layout cannot pass by
 #     finding none.
@@ -55,8 +63,8 @@
 #
 # Every problem is reported in one run, each naming its unit, a unit of the project by its path below SOURCE_DIR and any other by
 # its file, or its entry or its directory, and then the check fails; what it cannot read is reported with what to do, and the advice
-# on giving the flags follows only a unit that carries them where it must not, or lacks them. A parameter that is missing, empty or
-# wrong is refused, each one named, with the usage. A pass says what it read.
+# on giving the flags follows only a unit that carries them where it must not, lacks them or undoes them. A parameter that is
+# missing, empty or wrong is refused, each one named, with the usage. A pass says what it read.
 #
 # BINARY_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a project's tree's place and
 # must fail here.
@@ -254,6 +262,67 @@ function(held out arguments)
     set(${out} "${found}" PARENT_SCOPE)
 endfunction()
 
+# check_undoing(<name> <arguments>): appends to the caller's problems a line, naming <name>, where <arguments>, a list that
+# arguments_of gave of a unit of the project, holds -w or --no-warnings; one for each flag of the list that an argument after the
+# flag's last occurrence undoes; and, where the list holds -Werror, one for its arguments -Wno-error=<name> that no later
+# -Werror=<name> follows, other than those whose -Werror=<name> is a flag of the list, which the line for that flag names. It sets
+# the caller's misflagged to TRUE where it appends a line.
+function(check_undoing name arguments)
+    held(silencing "${arguments}" -w --no-warnings)
+    if(NOT silencing STREQUAL "")
+        list(JOIN silencing ", " text)
+        string(APPEND problems "  ${name}: the project's unit has ${text}, which silences every warning wherever it stands, those "
+                               "that -Werror makes errors too\n")
+        set(misflagged TRUE PARENT_SCOPE)
+    endif()
+    foreach(flag IN LISTS flags)
+        if(flag STREQUAL "-Werror")
+            set(negations -Wno-error)
+        elseif(flag MATCHES "^-Werror=(.+)$")
+            set(negations "-Wno-error=${CMAKE_MATCH_1}" "-Wno-${CMAKE_MATCH_1}")
+        elseif(flag MATCHES "^-W(.+)$")
+            set(negations "-Wno-${CMAKE_MATCH_1}")
+        else()
+            continue()
+        endif()
+        set(seen FALSE)
+        set(undoing "")
+        foreach(argument IN LISTS arguments)
+            if(argument STREQUAL flag)
+                set(seen TRUE)
+                set(undoing "")
+            elseif(seen AND argument IN_LIST negations)
+                list(APPEND undoing "${argument}")
+            endif()
+        endforeach()
+        if(NOT undoing STREQUAL "")
+            list(JOIN undoing ", " text)
+            string(APPEND problems "  ${name}: the project's unit has ${text} after ${flag}, undoing it\n")
+            set(misflagged TRUE PARENT_SCOPE)
+        endif()
+    endforeach()
+    if(as_errors)
+        set(exempting "")
+        foreach(argument IN LISTS arguments)
+            if(argument MATCHES "^-Wno-error=(.+)$")
+                if(NOT "-Werror=${CMAKE_MATCH_1}" IN_LIST flags)
+                    list(APPEND exempting "${argument}")
+                endif()
+            elseif(argument MATCHES "^-Werror=(.+)$")
+                list(REMOVE_ITEM exempting "-Wno-error=${CMAKE_MATCH_1}")
+            endif()
+        endforeach()
+        if(NOT exempting STREQUAL "")
+            list(JOIN exempting ", " text)
+            decode("${text}" text)
+            string(APPEND problems "  ${name}: the project's unit has ${text}, which keeps those warnings from being errors wherever "
+                                   "-Werror stands\n")
+            set(misflagged TRUE PARENT_SCOPE)
+        endif()
+    endif()
+    set(problems "${problems}" PARENT_SCOPE)
+endfunction()
+
 # ── the units ────────────────────────────────────────────────────────────────
 set(db_file "${binary_dir}/compile_commands.json")
 set(db_read FALSE)
@@ -392,6 +461,7 @@ if(units GREATER 0)
                                        "'${WARNINGS_AS_ERRORS}'\n")
                 set(misflagged TRUE)
             endif()
+            check_undoing("${name}" "${arguments}")
         else()
             held(found "${arguments}" ${markers})
             if(NOT found STREQUAL "")
@@ -459,11 +529,13 @@ if(NOT problems STREQUAL "")
         if(NOT as_errors)
             set(no_werror " and not -Werror")
         endif()
-        string(CONCAT advice "Each unit of the project must carry ${flags_text}${no_werror}, and no unit of a dependency may carry "
+        string(CONCAT advice "Each unit of the project must carry ${flags_text}${no_werror}, none of them undone by -w, by a negation "
+                             "after it or, under -Werror, by -Wno-error=<name>, and no unit of a dependency may carry "
                              "${markers_text}. A project gives the list to the targets of its own directories, and to no "
                              "dependency's, with build_tools_add_target_options(IN <directory>... COMPILE <flag>...) at the top "
                              "level once its last target is made: a target made after the call, or in a directory that the call "
-                             "does not name, has none of the flags.")
+                             "does not name, has none of the flags. -w and -Wno-error=<name> take effect wherever they stand, as "
+                             "from CXXFLAGS in the environment, which CMake puts in CMAKE_CXX_FLAGS.")
     endif()
     message(FATAL_ERROR "${subject}: ${count} ${noun}, having read ${read}:\n${problems}${advice}")
 endif()
@@ -483,6 +555,6 @@ else()
     if(NOT as_errors)
         set(no_werror " and not -Werror")
     endif()
-    message(STATUS "${subject}: the ${own} units of the project carry ${flags_text}${no_werror} (${held_text}), and none of the "
-                   "${theirs} units of the dependencies carries ${markers_text}")
+    message(STATUS "${subject}: the ${own} units of the project carry ${flags_text}${no_werror} (${held_text}), none of them "
+                   "undone, and none of the ${theirs} units of the dependencies carries ${markers_text}")
 endif()

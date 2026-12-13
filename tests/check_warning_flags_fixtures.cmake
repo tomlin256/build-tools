@@ -26,18 +26,25 @@
 #     outside _deps, which is not there and is read without a warning; a dependency that carries -Wall, -Wextra and -Werror of its
 #     own, and one with -Wpedantic only inside a quoted argument; the tree read through a SOURCE_DIR that is a link to the checkout,
 #     through a BINARY_DIR that is a link to the tree, and a database that names the project's files through a link to the
-#     checkout; a parent's tree, and its PARENT_UNIT given through a link;
+#     checkout; a unit of the project with negations of the flags before them, and one between two occurrences of its flag, one
+#     with -Wno-error and -Wno-error=<name> after the flags with the option off, and one with -Wno-error=<name> that a later
+#     -Werror=<name> makes an error again; a dependency's unit with -w, and with a flag of its own undone; a parent's tree, its
+#     PARENT_UNIT given through a link, and one whose own unit has -w and -Wno-error=<name>;
 #   - refuses, naming the unit, the entry or the directory and the reason: a unit of the project without each flag, -Werror with the
-#     option on among them, with -Werror with the option off, and with its flags only inside a quoted argument; a directory of
-#     DIRECTORIES that holds no unit; a tree with no dependency's unit; a dependency's unit with -Wpedantic, and one in another
-#     tree's _deps with -Werror=deprecated-declarations; in a parent's tree, the project's unit with each flag, the parent's own unit
-#     with one, and a dependency's unit with -Werror of its own; a PARENT_UNIT that is no unit; fewer units of the project, and
-#     fewer units of a parent's tree, than MIN_UNITS; an entry with no "file", named by its index, one whose "file" is not a full
-#     path, and one with no "command"; no database, and one that is not an array; a database all on one line, and one whose split
-#     at CMake's line breaks would mislead, each read an entry at a time and refused for its one defect; and a tree with seven of
-#     these, every one named in one run. The advice on giving the flags follows only a unit that carries them wrongly. Refused
-#     alone, having read no unit: no CMakeCache.txt, one that names no CMAKE_CACHEFILE_DIR, a tree configured in a container, at a
-#     path that is not here, and a copy of a tree, whose cache names the tree that it was copied from;
+#     option on among them, with -Werror with the option off, and with its flags only inside a quoted argument; a unit of the
+#     project with -w before its flags, with --no-warnings after them, with each negation of a flag after the flag, -Wno-all,
+#     -Wno-extra, -Wno-pedantic, -Wno-error, -Wno-error=deprecated-declarations, also with the option off, and
+#     -Wno-deprecated-declarations, with -Wno-all and without -Wall, named for the lack alone, and with -Wno-error=<name> before its
+#     flags with the option on; a directory of DIRECTORIES that holds no unit; a tree with no dependency's unit; a dependency's unit
+#     with -Wpedantic, and one in another tree's _deps with -Werror=deprecated-declarations; in a parent's tree, the project's unit
+#     with each flag, the parent's own unit with one, and a dependency's unit with -Werror of its own; a PARENT_UNIT that is no unit;
+#     fewer units of the project, and fewer units of a parent's tree, than MIN_UNITS; an entry with no "file", named by its index,
+#     one whose "file" is not a full path, and one with no "command"; no database, and one that is not an array; a database all on
+#     one line, and one whose split at CMake's line breaks would mislead, each read an entry at a time and refused for its one
+#     defect; and a tree with seven of these, every one named in one run. The advice on giving the flags follows only a unit that
+#     carries them wrongly. Refused alone, having read no unit: no CMakeCache.txt, one that names no CMAKE_CACHEFILE_DIR, a tree
+#     configured in a container, at a path that is not here, and a copy of a tree, whose cache names the tree that it was copied
+#     from;
 #   - the flags come from the module beside the check: an id that gets none from it, in either kind of tree, is refused, naming the
 #     id, and a stand-in module that gives another list makes the check ask for that one;
 #   - the usage, each refusal naming the parameter and the usage: no arguments, which names the six of a project's tree; each of
@@ -67,10 +74,10 @@ if(NOT "-Werror" IN_LIST five OR "-Werror" IN_LIST four)
     message(FATAL_ERROR "test_warning_flags_fixtures: ${SOURCE_DIR}/modules/build_tools_warnings.cmake gives GNU the list "
                         "'${five}' with the option on and '${four}' with it off, and the cases want -Werror in the first alone")
 endif()
-foreach(flag IN ITEMS -Wpedantic -Werror=deprecated-declarations)
+foreach(flag IN ITEMS -Wall -Wextra -Wpedantic -Werror=deprecated-declarations)
     if(NOT flag IN_LIST four)
         message(FATAL_ERROR "test_warning_flags_fixtures: ${SOURCE_DIR}/modules/build_tools_warnings.cmake gives GNU no ${flag}, "
-                            "which the cases on a dependency's unit write")
+                            "which the cases on a dependency's unit and on a flag undone write")
     endif()
 endforeach()
 
@@ -362,7 +369,8 @@ tree(on)
 set(carried "the 10 units of the project carry ${five_text} (4 below src, 4 below tests, 2 below examples)")
 foreach(value IN ITEMS ON yes)
     scan_project("a project's tree, the option ${value}" PASS
-                 "${carried}, and none of the 2 units of the dependencies carries ${markers}" "${on}" AS_ERRORS ${value})
+                 "${carried}, none of them undone, and none of the 2 units of the dependencies carries ${markers}" "${on}"
+                 AS_ERRORS ${value})
 endforeach()
 
 tree(off OFF)
@@ -395,10 +403,32 @@ scan_project("a BINARY_DIR that is a link to the tree" PASS "${carried}" "${scra
 tree(linked LINKED)
 scan_project("a database that names the project's files through a link to the checkout" PASS "${carried}" "${linked}")
 
+# GCC and Clang take the later of a flag and its negation: a negation before the flag's last occurrence leaves it in effect.
+list(JOIN five "  " own3)
+set(negations -Wno-all -Wno-extra -Wno-pedantic -Wno-error -Wno-error=deprecated-declarations -Wno-deprecated-declarations)
+list(JOIN negations "  " before)
+tree(undone_before OWN3 "${before}  ${own3}  -Wno-extra  -Wextra")
+scan_project("negations of the flags before them, and one between two occurrences of its flag" PASS
+             "${carried}, none of them undone" "${undone_before}")
+
+list(JOIN four "  " own3_off)
+tree(off_no_error OFF OWN3 "${own3_off}  -Wno-error  -Wno-error=unused-variable")
+scan_project("-Wno-error and -Wno-error=<name> after the flags, the option off" PASS
+             "the 10 units of the project carry ${four_text} and not -Werror" "${off_no_error}" AS_ERRORS OFF)
+
+tree(error_again OWN3 "-Wno-error=unused-variable  ${own3}  -Werror=unused-variable")
+scan_project("-Wno-error=<name> that a later -Werror=<name> makes an error again" PASS "${carried}, none of them undone"
+             "${error_again}")
+
+tree(dep_undone DEP1 "-Wall  -Wno-all  -w  -Werror  -Wno-error=unused-variable")
+scan_project("a dependency's unit with -w, and with a flag of its own undone" PASS "${carried}" "${dep_undone}")
+
 tree(parent PARENT)
 scan_parent("a parent's tree" PASS "none of its 7 units carries ${five_text}, and ${consumer} is one of them" "${parent}")
 scan_parent("a parent's tree, its PARENT_UNIT given through a link" PASS "none of its 7 units carries" "${parent}"
             PARENT_UNIT "${scratch}/link-to-parent/consumer.cpp")
+tree(parent_silenced PARENT CONSUMER "-w  -Wno-error=unused-variable")
+scan_parent("a parent's tree whose own unit has -w and -Wno-error=<name>" PASS "none of its 7 units carries" "${parent_silenced}")
 
 # ── refuses ──────────────────────────────────────────────────────────────────
 set(k 0)
@@ -421,6 +451,46 @@ scan_project("a unit of the project with -Werror, the option off" FAIL
 tree(own_quoted OWN3 "\"-DNOTE=built with ${five_text}\"")
 scan_project("a unit of the project with its flags only inside a quoted argument" FAIL
              "${u3}: the project's unit has no ${five_list}" "${own_quoted}")
+
+# A flag undone. -w and --no-warnings silence every warning wherever they stand, as one from CXXFLAGS in the environment, ahead of
+# the flags, does.
+tree(own_w OWN3 "-w  ${own3}")
+scan_project("a unit of the project with -w before its flags" FAIL
+             "1 problem;${u3}: the project's unit has -w, which silences every warning wherever it stands;${advice}" "${own_w}")
+tree(own_no_warnings OWN3 "${own3}  --no-warnings")
+scan_project("a unit of the project with --no-warnings after its flags" FAIL
+             "1 problem;${u3}: the project's unit has --no-warnings, which silences every warning" "${own_no_warnings}")
+
+set(k 0)
+foreach(pair IN ITEMS -Wall:-Wno-all -Wextra:-Wno-extra -Wpedantic:-Wno-pedantic -Werror:-Wno-error
+                      -Werror=deprecated-declarations:-Wno-error=deprecated-declarations
+                      -Werror=deprecated-declarations:-Wno-deprecated-declarations)
+    math(EXPR k "${k} + 1")
+    string(REPLACE ":" ";" pair "${pair}")
+    list(GET pair 0 flag)
+    list(GET pair 1 negation)
+    tree(undone_${k} OWN3 "${own3}  ${negation}")
+    scan_project("a unit of the project with ${negation} after ${flag}" FAIL
+                 "1 problem;${u3}: the project's unit has ${negation} after ${flag}, undoing it;${advice}" "${undone_${k}}")
+endforeach()
+
+set(rest ${five})
+list(REMOVE_ITEM rest -Wall)
+list(JOIN rest "  " without_wall)
+tree(negation_alone OWN3 "${without_wall}  -Wno-all")
+scan_project("a unit of the project with -Wno-all and without -Wall, named for the lack alone" FAIL
+             "1 problem;${u3}: the project's unit has no -Wall;!undoing" "${negation_alone}")
+
+tree(undone_off OFF OWN3 "${own3_off}  -Wno-error=deprecated-declarations")
+scan_project("a unit of the project with -Wno-error=deprecated-declarations after its flag, the option off" FAIL
+             "1 problem;${u3}: the project's unit has -Wno-error=deprecated-declarations after -Werror=deprecated-declarations"
+             "${undone_off}" AS_ERRORS OFF)
+
+# Against -Werror, -Wno-error=<name> wins wherever it stands.
+tree(exempt_before OWN3 "-Wno-error=unused-variable  ${own3}")
+set(needles "1 problem" "${u3}: the project's unit has -Wno-error=unused-variable, which keeps those warnings from being errors"
+            "wherever -Werror stands" "${advice}")
+scan_project("a unit of the project with -Wno-error=<name> before its flags, the option on" FAIL "${needles}" "${exempt_before}")
 
 tree(no_examples NO_EXAMPLES)
 scan_project("a directory of DIRECTORIES that holds no unit" FAIL
