@@ -11,6 +11,7 @@ CMake 4.0 or later.
 |---|---|
 | `modules/build_tools_target_options.cmake` | `build_tools_add_target_options()`: compile and link options given to targets rather than directories, which CMake 4.5 asks for |
 | `modules/build_tools_sanitizers.cmake` | `build_tools_get_sanitizer_flags()`: the compile and link options of a sanitizer mode, `asan` or `tsan` |
+| `modules/build_tools_platform.cmake` | `build_tools_guard_tree()`: before `project()`, refuses a build tree whose name or record says another platform than the host's, or that is named for a sanitizer it is not configured for, and records the host's platform in a tree that it accepts |
 | `modules/build_tools_copy.cmake` | stops a configure in which a second copy's module is not the first copy's; every module includes it |
 | `checks/check_copy.cmake` | a project's copy is what its `MANIFEST` says, offline |
 | `checks/check_copy_tag.cmake` | the copy is the tag that its `MANIFEST` names |
@@ -23,19 +24,19 @@ CMake 4.0 or later.
 | `checks/check_package_version.cmake` | a package's version file answers `find_package` as `SameMajorVersion` does |
 | `checks/check_sanitizer_canary.cmake` | a sanitizer tree's canary stops, with the sanitizer's own report in its output |
 | `checks/check_sanitizer_coverage.cmake` | every compile unit of a sanitizer tree, and every link line where asked, carries the options of its mode, and none switches the sanitizer off |
+| `checks/check_presets.cmake` | `CMakePresets.json` names one build tree for each kind on each platform, in one shape, and the documents name only those trees |
+| `checks/check_tree_name.cmake` | the root guards its build trees before `project()`, at the top level only |
 | `tools/vendor.cmake` | writes a release's copy into a project |
 
-Still to move here: a guard that keeps one build tree per OS and architecture
-([build-tools#2](https://github.com/tomlin256/build-tools/issues/2)), compiler warning flags
-([build-tools#4](https://github.com/tomlin256/build-tools/issues/4)) and a clang-tidy gate
-([build-tools#5](https://github.com/tomlin256/build-tools/issues/5)).
+Still to move here: compiler warning flags ([build-tools#4](https://github.com/tomlin256/build-tools/issues/4)) and a
+clang-tidy gate ([build-tools#5](https://github.com/tomlin256/build-tools/issues/5)).
 
 ## Taking it
 
 From a checkout of build-tools, write a release into the project:
 
 ```bash
-cmake -DTAG=v0.3.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
+cmake -DTAG=v0.4.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
 ```
 
 The copy is the tag's `VERSION`, `LICENSE`, `modules/` and `checks/`, whatever the checkout's working tree holds, with a
@@ -126,6 +127,21 @@ needs its parent's copy of build-tools, where the parent has one, to hold the sa
 none, and the configure stops and names it. Including the module there only where a mode is set leaves a parent that
 sets none unaffected.
 
+```
+build_tools_guard_tree(RECORD <cache-entry> [SANITIZE <mode> SANITIZE_OPTION <option>])
+```
+
+The guard of a project's build trees, called in its root `CMakeLists.txt` before `project()` and at the top level only,
+so that a tree that it refuses is left with no compiler detected and a consumer's tree is the consumer's. A tree is
+named `<kind>-<os>-<arch>`, as `release-macos-arm64` or `asan-linux-x86_64`, and kept under `build/`, so that a Mac and
+a Linux container that share a checkout each have their own. The guard stops the configure where the tree's name claims
+another platform than this host's, where a tree of this host named for `asan` or `tsan` is not configured for that mode,
+and where the tree recorded another platform in `<cache-entry>`, an `INTERNAL` entry that the project names; a tree
+that it accepts records the host's platform there. `<mode>` is the project's sanitizer option as the cache holds it,
+quoted, and `<option>` its name; a project with no sanitizer mode passes neither. The module also has
+`build_tools_get_platform(<out> <system-name> <machine>)`, a host's `<os>-<arch>`, and `build_tools_check_tree_name`,
+the guard's rules as a function; its header has the rules.
+
 ## The checks
 
 Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what it holds.
@@ -143,6 +159,8 @@ Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what 
 | `check_package_version.cmake` | `VERSION_FILE`: the `ConfigVersion.cmake` a configure wrote; `PROJECT_VERSION`; `REFUSED`: optional, more requests the file must refuse |
 | `check_sanitizer_canary.cmake` | `CANARY`: the canary's full path; `EXPECT`: a regular expression that the sanitizer's report matches and an empty output does not |
 | `check_sanitizer_coverage.cmake` | `BUILD_DIR`: the sanitizer tree; `MODE`: `asan` or `tsan`; `MIN_UNITS`: the fewest compile units; `MIN_EXECUTABLES`: optional, the fewest link lines, given for a tree of the Makefiles generator, whose link lines it then reads; `UNITS_FROM`: optional, full paths of directories, each of which must hold a compile unit |
+| `check_presets.cmake` | `SOURCE_DIR`; `HOST_SYSTEM_NAME`: `CMAKE_HOST_SYSTEM_NAME`, `Darwin` or `Linux`; `KINDS`: the project's kinds of tree, each `<kind>:<build-type>[:<mode>]`; `SANITIZE_OPTION`: optional, the option that holds the sanitizer mode, needed by a kind with a mode; `DOCS`: optional, documents relative to `SOURCE_DIR` that may name only the presets' trees |
+| `check_tree_name.cmake` | `SOURCE_DIR`; `SCRATCH_DIR`: where it configures the root into trees of its own; `GENERATOR`; `RECORD`: the cache entry of the root's guard; `KIND`: the project's own kind of tree, as `debug`; `SANITIZE_OPTION`: optional, as above; `CONFIGURE_ARGS`: optional, what the root needs to configure offline |
 
 A list is one quoted argument, `"-DFILES=a;b"`.
 
@@ -160,9 +178,11 @@ cmake --build --preset debug-macos-arm64
 ctest --preset debug-macos-arm64
 ```
 
-Nothing is compiled: the tests are `cmake -P` scripts that configure stub projects. They need CMake 4.4 or later, and git.
-They need a C++ compiler too, GCC or Clang: the configure finds it, `test_target_options` configures a stub project
-with it, and `test_standard_guard` preprocesses headers with it.
+A tree is `build/<preset>`, and the root's guard refuses one whose name claims another platform than the host's.
+Nothing is compiled: the tests are `cmake -P` scripts that configure stub projects, and build-tools' own root in
+`test_tree_name`. They need CMake 4.4 or later, and git. They need a C++ compiler too, GCC or Clang: the configure finds
+it, `test_target_options` configures a stub project with it, `test_tree_name` configures the root with it, and
+`test_standard_guard` preprocesses headers with it.
 The design is [plan shared-build-tooling](docs/plans/shared-build-tooling.md),
 [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
