@@ -18,22 +18,27 @@
 #   - the three ids: GNU, Clang and AppleClang get -Wall -Wextra -Wpedantic -Werror=deprecated-declarations, and -Werror after
 #     them where <as-errors> is true as if() reads a variable that holds it. ON, YES, TRUE and Y in any case and numbers other than
 #     0 are true; OFF, NO, FALSE, N and IGNORE in any case, 0, NOTFOUND, a word that ends in -NOTFOUND and the empty string are
-#     false. A value that is none of these is true, as a project's own if(<option>) reads it: a zero spelt otherwise, a word, and
-#     OFF with a space after it, which if() would read as false if the value itself were its condition;
-#   - every other id, with <as-errors> true and false, gets an empty list: CMake's ids for other compilers, those built on Clang
-#     among them, and near misses of the three, in another case, with a space before or after, inside a longer word, and NOTFOUND,
-#     which if() reads as false;
+#     false. A value that is none of these is true, as a project's own if(<option>) reads it: a zero spelt otherwise, a word, OFF
+#     with a space after it, and NOTFOUND and a word that ends in -NOTFOUND in lower case, since if() matches those two only in
+#     upper case; if() would read each of these as false if the value itself were its condition;
+#   - every other id, with <as-errors> true and false, gets an empty list, which the call sets and does not unset: CMake's ids for
+#     other compilers, those built on Clang among them, and near misses of the three, in another case, with a space before or after,
+#     inside a longer word, and NOTFOUND, which if() reads as false;
 #   - the calls: none, one and two arguments, and an unquoted empty id or <as-errors>, which leaves two, are refused, naming the
 #     count, the call's form and the quotes; a fourth argument and more, an empty one and one that holds a semicolon among them, are
 #     refused, naming each as it was given; an empty <out>, and an empty id with <as-errors> true, false and empty, are refused,
-#     naming what is empty; each refusal names the call's form, and the script goes no further than the call;
-#   - what a call sets: <out> alone, to the list over the value it had, and to an empty list over one;
+#     naming what is empty, and for the id CMake's two causes of an empty one and what a project does in each; each refusal names
+#     the call's form, and the script goes no further than the call;
+#   - what a call does: it prints nothing and sets <out> alone, to the list over the value it had, and to an empty list over one,
+#     which it sets and does not unset;
 #   - what an include does: it defines the function, prints nothing, and sets no variable but the CMAKE_MATCH_ ones, which the
 #     guard's file(STRINGS) resets;
 #   - the header's example, the run of indented lines that ends the module's header: as the root CMakeLists.txt of a project after
-#     its project(), with directories src and tests that each make a target, and a copy of build-tools in cmake/shared that is
-#     SOURCE_DIR's VERSION and modules, it configures with GENERATOR, CXX and the strict flags, and each of the two targets gets the
-#     list of the compiler that the configure found, with the option on, its default, and off.
+#     its project() and a dependency's directory, which makes a target, with directories src and tests that each make a target, and
+#     a copy of build-tools in cmake/shared that is SOURCE_DIR's VERSION and modules, it configures with GENERATOR, CXX and the
+#     strict flags; the option is in the cache with the value of each run, and each of the two targets gets the list of the compiler
+#     that the configure found, with the option on, its default, off and empty, while the dependency's target gets nothing. As the
+#     subproject of a parent that has a warning_flags of its own, it declares no option and none of the three targets gets one.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the module and must fail here.
 
@@ -65,13 +70,16 @@ set(five "${four};-Werror")
 
 # ── the table ────────────────────────────────────────────────────────────────
 # expect(<compiler-id> <as-errors> <want>): the call with the two, quoted, sets its <out> to <want>, compared as one string. <out>
-# holds a value before the call, so that a call that sets nothing is seen.
+# holds a value before the call, so that a call that sets nothing is seen, and an empty <want> is a value too, so that a call that
+# unsets <out>, which then reads as empty, is seen.
 function(expect id as_errors want)
-    set(got "unset by the call")
+    set(got "the value before the call")
     build_tools_get_warning_flags(got "${id}" "${as_errors}")
     math(EXPR n "${cases} + 1")
     set(cases ${n} PARENT_SCOPE)
-    if(NOT "${got}" STREQUAL "${want}")
+    if(NOT DEFINED got)
+        set(failures "${failures}\n  id '${id}', <as-errors> '${as_errors}': the call unset <out>, want '${want}'" PARENT_SCOPE)
+    elseif(NOT "${got}" STREQUAL "${want}")
         set(failures "${failures}\n  id '${id}', <as-errors> '${as_errors}': '${got}', want '${want}'" PARENT_SCOPE)
     endif()
 endfunction()
@@ -85,8 +93,9 @@ foreach(id IN ITEMS GNU Clang AppleClang)
         expect(${id} "${value}" "${four}")
     endforeach()
     # A value that is no false constant is true, as a project's own if(<option>) reads it, so that the list and the project agree on
-    # it; if() given the value itself as its condition would read each of these as false.
-    foreach(value IN ITEMS 00 0.0 foo "OFF ")
+    # it; if() given the value itself as its condition would read each of these as false. NOTFOUND and -NOTFOUND are false constants
+    # only in upper case.
+    foreach(value IN ITEMS 00 0.0 foo "OFF " notfound foo-notfound)
         expect(${id} "${value}" "${five}")
     endforeach()
 endforeach()
@@ -103,9 +112,9 @@ endforeach()
 # ── the child cases ──────────────────────────────────────────────────────────
 # The script of a call: @CALL@ is the call, as CMake source, and MODULE and OUT come from its command line. flags, the <out> of the
 # calls that have one, holds a value before the call, so that a call that must empty it is seen to. Each variable that the script
-# sees is copied to before_<name> just before the call, and after it the script writes flags and the names of the variables that the
-# call set, changed or removed. The comparison matches no regular expression, which would set CMAKE_MATCH_COUNT and the
-# CMAKE_MATCH_<n> as it reads them.
+# sees is copied to before_<name> just before the call, and after it the script writes flags, whether flags is defined, and the
+# names of the variables that the call set, changed or removed. The comparison matches no regular expression, which would set
+# CMAKE_MATCH_COUNT and the CMAKE_MATCH_<n> as it reads them.
 set(call_script [=[
 cmake_minimum_required(VERSION 4.0)
 include("${MODULE}")
@@ -116,6 +125,9 @@ foreach(name IN LISTS before_names)
 endforeach()
 @CALL@
 file(WRITE "${OUT}/flags" "${flags}")
+if(DEFINED flags)
+    file(WRITE "${OUT}/defined" "")
+endif()
 get_cmake_property(after_names VARIABLES)
 set(changed "")
 foreach(name IN LISTS before_names after_names)
@@ -130,8 +142,8 @@ file(WRITE "${OUT}/changed" "${changed}")
 ]=])
 
 # run_call(<call>): writes and runs the script of a call. Sets r_rc, its exit status; r_text, its output and error output with each
-# run of white space as one space; r_went_on, whether it went on past the call; r_flags, flags as it wrote it; and r_changed, the
-# variables that the call set, changed or removed.
+# run of white space as one space; r_went_on, whether it went on past the call; r_flags, flags as it wrote it; r_defined, whether
+# flags was defined after the call; and r_changed, the variables that the call set, changed or removed.
 function(run_call call)
     math(EXPR n "${cases} + 1")
     set(dir "${scratch}/case-${n}")
@@ -142,10 +154,14 @@ function(run_call call)
     string(REGEX REPLACE "[ \t\r\n]+" " " flat "${out} ${err}")
     set(went_on FALSE)
     set(flags "")
+    set(defined FALSE)
     set(changed "")
     if(EXISTS "${dir}/flags")
         set(went_on TRUE)
         file(READ "${dir}/flags" flags)
+    endif()
+    if(EXISTS "${dir}/defined")
+        set(defined TRUE)
     endif()
     if(EXISTS "${dir}/changed")
         file(READ "${dir}/changed" changed)
@@ -154,6 +170,7 @@ function(run_call call)
     set(r_text "${flat}" PARENT_SCOPE)
     set(r_went_on ${went_on} PARENT_SCOPE)
     set(r_flags "${flags}" PARENT_SCOPE)
+    set(r_defined ${defined} PARENT_SCOPE)
     set(r_changed "${changed}" PARENT_SCOPE)
 endfunction()
 
@@ -180,7 +197,8 @@ function(refused label call)
     set(failures "${failures}" PARENT_SCOPE)
 endfunction()
 
-# sets_out_alone(<label> <call> <want>): the call passes, sets flags to <want>, and sets, changes or removes no other variable.
+# sets_out_alone(<label> <call> <want>): the call passes, prints nothing, sets flags to <want>, an empty <want> as much as any, and
+# sets, changes or removes no other variable. The script prints nothing of its own, so what it printed is the call's.
 function(sets_out_alone label call want)
     run_call("${call}")
     math(EXPR n "${cases} + 1")
@@ -188,7 +206,13 @@ function(sets_out_alone label call want)
     if(NOT r_rc EQUAL 0 OR NOT r_went_on)
         string(APPEND failures "\n  ${label}: stopped at the call, want it to go on: ${r_text}")
     else()
-        if(NOT "${r_flags}" STREQUAL "${want}")
+        string(STRIP "${r_text}" printed)
+        if(NOT printed STREQUAL "")
+            string(APPEND failures "\n  ${label}: the call printed '${printed}', want nothing")
+        endif()
+        if(NOT r_defined)
+            string(APPEND failures "\n  ${label}: the call unset flags, want '${want}'")
+        elseif(NOT "${r_flags}" STREQUAL "${want}")
             string(APPEND failures "\n  ${label}: flags is '${r_flags}', want '${want}'")
         endif()
         if(NOT "${r_changed}" STREQUAL "flags")
@@ -229,8 +253,11 @@ refused("a fourth argument that holds a semicolon" [[build_tools_get_warning_fla
 
 set(empty_out "${prefix} <out> is empty; it names the variable that gets the list: ${form}")
 refused("an empty <out>" [[build_tools_get_warning_flags("" GNU ON)]] "${empty_out}")
-string(CONCAT empty_id "${prefix} <compiler-id> is empty, and names no compiler; pass CMAKE_CXX_COMPILER_ID once project() has "
-                       "enabled CXX and identified the compiler: ${form}")
+# Both of CMake's causes of an empty CMAKE_CXX_COMPILER_ID, each with what a project does.
+string(CONCAT empty_id "${prefix} <compiler-id> is empty. CMake leaves CMAKE_CXX_COMPILER_ID empty before project() enables CXX: "
+                       "call this after project(). It leaves it empty too for a compiler that it cannot identify (\"The CXX "
+                       "compiler identification is unknown\"): build-tools supports no such compiler and has no flags for one, so "
+                       "the configure stops here and the project chooses what to do with it. The call is ${form}")
 refused("an empty id, <as-errors> true" [[build_tools_get_warning_flags(flags "" ON)]] "${empty_id}")
 refused("an empty id, <as-errors> false" [[build_tools_get_warning_flags(flags "" OFF)]] "${empty_id}")
 refused("an empty id and an empty <as-errors>" [[build_tools_get_warning_flags(flags "" "")]] "${empty_id}")
@@ -295,9 +322,9 @@ endif()
 
 # ── the header's example ─────────────────────────────────────────────────────
 # The example is the run of lines that the header indents by five spaces and that ends it, just before the module's first command.
-# The stub's root is the example after project(), then lines that write, to the directory that EXAMPLE_REPORT names, the id of the
-# compiler that the configure found and the compile options of the target of each of the two directories that the example names.
-# The list that each must get is worked out here, not by the module.
+# The stub's root is the example after project() and a dependency's directory, then lines that write, to the directory that
+# EXAMPLE_REPORT names, the id of the compiler that the configure found, the compile options of the target of each of the three
+# directories, and the option's value where the cache holds it. The list that each must get is worked out here, not by the module.
 file(READ "${module}" module_text)
 if(NOT module_text MATCHES "\n((#     [^\n]*\n)+)\n[^#\n]")
     math(EXPR cases "${cases} + 1")
@@ -311,37 +338,61 @@ else()
     file(WRITE "${example_dir}/src/lib.cpp" "int example_lib() { return 0; }\n")
     file(WRITE "${example_dir}/tests/CMakeLists.txt" "add_executable(example_test test.cpp)\n")
     file(WRITE "${example_dir}/tests/test.cpp" "int main() { return 0; }\n")
+    # A directory that the example does not name, added before it as a project adds what it fetches, stands for a dependency's: its
+    # target is there when the example gives the list, and must get none of it.
+    file(WRITE "${example_dir}/dependency/CMakeLists.txt" "add_library(example_dependency STATIC dependency.cpp)\n")
+    file(WRITE "${example_dir}/dependency/dependency.cpp" "int example_dependency() { return 0; }\n")
     string(CONCAT report
         "get_property(src_options TARGET example_lib PROPERTY COMPILE_OPTIONS)\n"
         "get_property(tests_options TARGET example_test PROPERTY COMPILE_OPTIONS)\n"
+        "get_property(dependency_options TARGET example_dependency PROPERTY COMPILE_OPTIONS)\n"
         "file(WRITE \"\${EXAMPLE_REPORT}/id\" \"\${CMAKE_CXX_COMPILER_ID}\")\n"
         "file(WRITE \"\${EXAMPLE_REPORT}/src\" \"\${src_options}\")\n"
-        "file(WRITE \"\${EXAMPLE_REPORT}/tests\" \"\${tests_options}\")\n")
+        "file(WRITE \"\${EXAMPLE_REPORT}/tests\" \"\${tests_options}\")\n"
+        "file(WRITE \"\${EXAMPLE_REPORT}/dependency\" \"\${dependency_options}\")\n"
+        "if(DEFINED CACHE{MY_WARNINGS_AS_ERRORS})\n"
+        "    file(WRITE \"\${EXAMPLE_REPORT}/option\" \"\$CACHE{MY_WARNINGS_AS_ERRORS}\")\n"
+        "endif()\n")
     file(WRITE "${example_dir}/CMakeLists.txt"
-        "cmake_minimum_required(VERSION 4.0)\nproject(example LANGUAGES CXX)\n${example}${report}")
-    # The first configure takes the option's default; the second sets it off in the same tree. Each writes its own report.
-    foreach(run IN ITEMS default off)
+        "cmake_minimum_required(VERSION 4.0)\nproject(example LANGUAGES CXX)\nadd_subdirectory(dependency)\n${example}${report}")
+    # The first configure takes the option's default; the second sets it off and the third empty, in the same tree. Each writes its
+    # own report, and the option's value in it must be the run's, so that a run whose value did not take is seen.
+    foreach(run IN ITEMS default off empty)
         math(EXPR cases "${cases} + 1")
         set(label "the header's example, MY_WARNINGS_AS_ERRORS ${run}")
         set(reported "${example_dir}/report-${run}")
-        set(arguments "")
-        if(run STREQUAL "off")
+        if(run STREQUAL "default")
+            set(arguments "")
+            set(value ON)
+        elseif(run STREQUAL "off")
             set(arguments -DMY_WARNINGS_AS_ERRORS=OFF)
+            set(value OFF)
+        else()
+            set(arguments -DMY_WARNINGS_AS_ERRORS=)
+            set(value "")
         endif()
         execute_process(COMMAND "${CMAKE_COMMAND}" -S "${example_dir}" -B "${example_dir}/tree" -G "${GENERATOR}"
                                 "-DCMAKE_CXX_COMPILER=${CXX}" "-DEXAMPLE_REPORT=${reported}" -Werror=author -Werror=deprecated
                                 ${arguments}
             RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
-        if(NOT rc EQUAL 0 OR NOT EXISTS "${reported}/tests")
+        if(NOT rc EQUAL 0 OR NOT EXISTS "${reported}/dependency")
             string(REGEX REPLACE "[ \t\r\n]+" " " flat "${out} ${err}")
             string(APPEND failures "\n  ${label}: a project whose root it is does not configure: ${flat}")
             break()
+        endif()
+        if(NOT EXISTS "${reported}/option")
+            string(APPEND failures "\n  ${label}: MY_WARNINGS_AS_ERRORS is not in the cache, want '${value}'")
+        else()
+            file(READ "${reported}/option" got)
+            if(NOT "${got}" STREQUAL "${value}")
+                string(APPEND failures "\n  ${label}: MY_WARNINGS_AS_ERRORS is '${got}' in the cache, want '${value}'")
+            endif()
         endif()
         file(READ "${reported}/id" id)
         set(want "")
         if(id STREQUAL "GNU" OR id STREQUAL "Clang" OR id STREQUAL "AppleClang")
             set(want "${five}")
-            if(run STREQUAL "off")
+            if(NOT run STREQUAL "default")
                 set(want "${four}")
             endif()
         endif()
@@ -352,7 +403,39 @@ else()
                                        "for the compiler id '${id}'")
             endif()
         endforeach()
+        file(READ "${reported}/dependency" got)
+        if(NOT "${got}" STREQUAL "")
+            string(APPEND failures "\n  ${label}: the dependency's target, which the example does not name, has the compile "
+                                   "options '${got}', want none")
+        endif()
     endforeach()
+
+    # As a parent's subproject, the example declares no option and gives none of the three targets an option. The parent has a
+    # warning_flags of its own, as one that follows the example has, and the subproject's directories see it.
+    math(EXPR cases "${cases} + 1")
+    set(label "the header's example as a parent's subproject")
+    set(parent_dir "${scratch}/parent")
+    set(reported "${parent_dir}/report")
+    file(WRITE "${parent_dir}/CMakeLists.txt"
+        "cmake_minimum_required(VERSION 4.0)\nproject(parent LANGUAGES CXX)\nset(warning_flags -Wparent)\n"
+        "add_subdirectory(\"${example_dir}\" example)\n")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -S "${parent_dir}" -B "${parent_dir}/tree" -G "${GENERATOR}"
+                            "-DCMAKE_CXX_COMPILER=${CXX}" "-DEXAMPLE_REPORT=${reported}" -Werror=author -Werror=deprecated
+        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT rc EQUAL 0 OR NOT EXISTS "${reported}/dependency")
+        string(REGEX REPLACE "[ \t\r\n]+" " " flat "${out} ${err}")
+        string(APPEND failures "\n  ${label}: the parent does not configure: ${flat}")
+    else()
+        if(EXISTS "${reported}/option")
+            string(APPEND failures "\n  ${label}: MY_WARNINGS_AS_ERRORS is in the cache, want no option below the top level")
+        endif()
+        foreach(directory IN ITEMS src tests dependency)
+            file(READ "${reported}/${directory}" got)
+            if(NOT "${got}" STREQUAL "")
+                string(APPEND failures "\n  ${label}: the target of ${directory} has the compile options '${got}', want none")
+            endif()
+        endforeach()
+    endif()
 endif()
 
 if(NOT failures STREQUAL "")

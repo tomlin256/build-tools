@@ -8,11 +8,12 @@
 #   -Werror=deprecated-declarations    a use of a [[deprecated]] API is an error, whatever the option.
 #   -Werror                            last, where the option is true: every other warning is an error too.
 #
-# Exactly GNU, Clang and AppleClang get the list, the ids that CMake gives GCC and Clang, each matched whole and in its case.
-# Another compiler may not take these flags, or may read them otherwise, so any other id gets an empty list until it is added
-# here, and an id that only holds one of the three, as ARMClang and XLClang do, is another id. The option's value is read as if()
-# reads a variable that holds it, which is how a project's own if(<option>) reads the option, so the list and the project agree on
-# every value: the empty string, 0, NOTFOUND, a word that ends in -NOTFOUND, and OFF, NO, FALSE, N and IGNORE in any case are
+# Exactly GNU, Clang and AppleClang get the list, each matched whole and in its case: CMake's ids for GCC, for Clang and for
+# Apple's Clang. Clang is also the id of clang-cl, which takes MSVC's options and reads -Wall as -Weverything: build-tools does not
+# support it. Another compiler may not take these flags, or may read them otherwise, so any other id gets an empty list until it is
+# added here, and an id that only holds one of the three, as ARMClang and XLClang do, is another id. The option's value is read as
+# if() reads a variable that holds it, which is how a project's own if(<option>) reads the option, so the list and the project agree
+# on every value: the empty string, 0, NOTFOUND, a word that ends in -NOTFOUND, and OFF, NO, FALSE, N and IGNORE in any case are
 # false, and anything else is true, ON, YES, TRUE, Y and every other number among them.
 #
 # A project gives the list to the targets of its own directories, and to no dependency that it fetches, with
@@ -28,13 +29,18 @@
 #
 # build_tools_get_warning_flags(<out> <compiler-id> <as-errors>)
 #
-#   Sets <out>, in the caller's scope, to the list for the compiler whose CMake id is <compiler-id>, with <as-errors> the value of
-#   the project's option: for GNU, Clang and AppleClang the four flags above, in their order, and -Werror after them when
-#   <as-errors> is true; for any other id an empty list. It sets no other variable, so a cmake -P script calls it as a configure
-#   does. A call with more or fewer than three arguments, an empty <out> and an empty <compiler-id> each stop with a FATAL_ERROR
-#   that names the call's form: an empty id names no compiler, and CMake leaves CMAKE_CXX_COMPILER_ID empty before project()
-#   enables CXX and where it cannot identify the compiler. Pass the id and <as-errors> quoted, so that an empty one is still an
-#   argument. In a project's root CMakeLists.txt, after project(), with its copy of build-tools in cmake/shared:
+#   Sets <out>, in the caller's scope, to the list for the compiler whose CMake id is <compiler-id>: for GNU, Clang and AppleClang
+#   the four flags above, in their order, and -Werror after them when <as-errors> is true; for any other id an empty list. It sets
+#   no other variable, so a cmake -P script calls it as a configure does. <as-errors> is the value of the project's option, not its
+#   name: a name is a word, which is true, so build_tools_get_warning_flags(flags GNU MY_WARNINGS_AS_ERRORS) gives -Werror with the
+#   option off.
+#
+#   A call with more or fewer than three arguments, an empty <out> and an empty <compiler-id> each stop with a FATAL_ERROR that
+#   names the call's form. CMake leaves CMAKE_CXX_COMPILER_ID empty before project() enables CXX, so a project calls this after
+#   project(). It leaves it empty too for a compiler that it cannot identify ("The CXX compiler identification is unknown"):
+#   build-tools supports no such compiler and has no flags for one, so the call stops the configure, and the project chooses what to
+#   do with it. Pass the id and <as-errors> quoted, so that an empty one is still an argument. In a project's root CMakeLists.txt,
+#   after project(), with its copy of build-tools in cmake/shared:
 #
 #     if(PROJECT_IS_TOP_LEVEL)
 #         include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/shared/modules/build_tools_warnings.cmake)
@@ -75,8 +81,11 @@ function(build_tools_get_warning_flags)
         message(FATAL_ERROR "build_tools_get_warning_flags: <out> is empty; it names the variable that gets the list: ${call}")
     endif()
     if("${compiler_id}" STREQUAL "")
-        message(FATAL_ERROR "build_tools_get_warning_flags: <compiler-id> is empty, and names no compiler; pass "
-                            "CMAKE_CXX_COMPILER_ID once project() has enabled CXX and identified the compiler: ${call}")
+        message(FATAL_ERROR "build_tools_get_warning_flags: <compiler-id> is empty. CMake leaves CMAKE_CXX_COMPILER_ID empty "
+                            "before project() enables CXX: call this after project(). It leaves it empty too for a compiler "
+                            "that it cannot identify (\"The CXX compiler identification is unknown\"): build-tools supports no "
+                            "such compiler and has no flags for one, so the configure stops here and the project chooses what to "
+                            "do with it. The call is ${call}")
     endif()
 
     set(flags "")
