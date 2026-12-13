@@ -220,8 +220,8 @@ add_test(NAME test_warnings
         -DCXX=${CMAKE_CXX_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_warnings.cmake)
 
-# checks/check_workflow_options.cmake, over checkouts that the test writes: workflows of its own, and copies of flywheel-dag's and
-# cryptocogs' workflows, each set with its project's option.
+# checks/check_workflow_options.cmake, over checkouts and trees that the test writes: workflows, local actions and caches of its
+# own, each run with GITHUB_ACTIONS set or unset as the case takes it.
 add_test(NAME test_workflow_options_fixtures
     COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
