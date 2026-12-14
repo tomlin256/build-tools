@@ -267,6 +267,17 @@ add_test(NAME test_clang_tidy_wiring
         -DCXX=${CMAKE_CXX_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_wiring.cmake)
 
+# build-tools' root refuses BUILD_TOOLS_CLANG_TIDY that names a tool where BUILD_TESTING is off, and takes the tool with the tests on
+# and the option empty with them off: the test configures the root with this tree's generator and compiler and sh as the tool, which
+# nothing runs, into a tree of its own below this one.
+add_test(NAME test_clang_tidy_option
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/clang_tidy_option
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -DCXX=${CMAKE_CXX_COMPILER}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_option.cmake)
+
 # modules/build_tools_clang_tidy.cmake with a real clang-tidy, the tool that the root resolved for BUILD_TOOLS_CLANG_TIDY, and
 # registered only where it has one: stub projects that take this checkout's payload, configured with this tree's generator and
 # compiler and the tool, register the gate with the major above, and each of their clang_tidy_ tests passes or fails as the stub
