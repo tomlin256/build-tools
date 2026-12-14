@@ -6,18 +6,24 @@
 #   cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> "-DREGISTERED=<unit>;..." ["-DEXCLUDE=<dir>;..."] -P check_clang_tidy_units.cmake
 #
 # The gate registers a test for each unit among the sources of the targets that exist at its call. clang-tidy takes a unit's flags
-# from the tree's compile_commands.json, which lists each file that the tree compiles, and analyses a file that it does not list
-# with flags guessed from its neighbours' entries, not the flags of the build. A gate that checks fewer files than the tree builds
-# passes all the same, so this holds the two to each other. It reads BUILD_DIR/compile_commands.json and takes the units among the
-# files of its entries by the gate's own rule, _build_tools_clang_tidy_select of modules/build_tools_clang_tidy.cmake in the copy of
-# build-tools that holds this script, with SOURCE_DIR as the root, BUILD_DIR as the build tree and the directories of EXCLUDE left
-# out. Those units and REGISTERED must be the same, each path normalised, so that one with a dot segment or a doubled separator is
-# the file that it names, and each difference fails, naming its units:
+# from the tree's compile_commands.json, and analyses a file that the database does not list with flags guessed from its
+# neighbours' entries, not the flags of the build. The database lists each source that a target compiles where the target's
+# EXPORT_COMPILE_COMMANDS is on and the target is no unity build: CMAKE_EXPORT_COMPILE_COMMANDS sets the property on a target when
+# the target is made, so a target made before the variable is set has no entries, and a tree whose every target was made before
+# it is given no database; a unity build's entries are the batches that it compiles, in the tree, in place of their sources. A
+# gate that checks fewer files than the tree builds passes all the same, so this holds the two to each other. It reads
+# BUILD_DIR/compile_commands.json and takes the units among the files of its entries by the gate's own rule,
+# _build_tools_clang_tidy_select of modules/build_tools_clang_tidy.cmake in the copy of build-tools that holds this script, with
+# SOURCE_DIR as the root, BUILD_DIR as the build tree and the directories of EXCLUDE left out. Those units and REGISTERED must be
+# the same, each path normalised, so that one with a dot segment or a doubled separator is the file that it names, and each
+# difference fails, naming its units:
 #
-#   - a unit of the database that is not registered: a target made after build_tools_clang_tidy_add_tests in the root
-#     CMakeLists.txt, or a source inside a generator expression, which the walk of the targets cannot read, so that a unit that is
-#     built is not checked;
-#   - a registered unit that the database does not list: a source that no target compiles, whose flags clang-tidy would guess;
+#   - a unit of the database that is not registered: a source of a target made, or given to a target by target_sources, after
+#     build_tools_clang_tidy_add_tests in the root CMakeLists.txt, or a source inside a generator expression, which the walk of the
+#     targets cannot read, so that a unit that is built is not checked;
+#   - a registered unit that the database does not list: a source of a target whose EXPORT_COMPILE_COMMANDS is off, as it is on a
+#     target made before CMAKE_EXPORT_COMPILE_COMMANDS is set, a source of a unity build, or a source that no target compiles,
+#     whose flags clang-tidy would guess;
 #   - a registered file that the database lists and that is no unit by the rule: one outside SOURCE_DIR, below BUILD_DIR, a _deps
 #     or a directory of EXCLUDE, or one that is not a .cpp, .cc or .cxx file.
 #
@@ -29,11 +35,14 @@
 # is not below SOURCE_DIR.
 #
 # The gate passes each path absolute and each list whole in one argument: SOURCE_DIR is the project's root and BUILD_DIR its tree;
-# REGISTERED holds the units that the gate registered, and may be empty, so that a gate that registered nothing fails here, naming
-# every unit; EXCLUDE holds the directories that the call leaves out, and is given only where it leaves one out. A missing
-# SOURCE_DIR, BUILD_DIR or REGISTERED, an empty SOURCE_DIR or BUILD_DIR, and an empty EXCLUDE are refused, each named, with the
-# usage. A copy of build-tools that holds this script and no module of the gate is refused, naming the module. A pass says how many
-# units it compared. It needs no clang-tidy and no build.
+# REGISTERED holds the units that the gate registered, each once, and may be empty, so that a gate that registered nothing fails
+# here, naming every unit; EXCLUDE holds the directories that the call leaves out, and is given only where it leaves one out. Each
+# of REGISTERED and EXCLUDE splits at every ;, and a path may hold any other character, a [ or a ] among them. Refused before the
+# module or the database is read, each named, every one in one run, with the usage: a missing SOURCE_DIR, BUILD_DIR or
+# REGISTERED; a SOURCE_DIR or BUILD_DIR that is empty or is not an absolute path; an item of REGISTERED that is empty, that is not
+# an absolute path, or that names a file that an item before it names, with the index of each, counted from 0; and an empty
+# EXCLUDE. A copy of build-tools that holds this script and no module of the gate is refused, naming the module. A pass says how
+# many units it compared. It needs no clang-tidy and no build.
 #
 # BUILD_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a project's tree's place
 # and must fail here.
@@ -42,14 +51,66 @@ cmake_minimum_required(VERSION 4.0)
 
 string(CONCAT usage "usage: cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> \"-DREGISTERED=<unit>;...\" [\"-DEXCLUDE=<dir>;...\"] "
                     "-P check_clang_tidy_units.cmake")
+
+# encode(<out> <text> [ITEMS]) and decode(<out> <text>): the characters that a CMake list gives meaning to, written as words and
+# back, so that a path can be an item of a list. CMake reads \; as a ; within an item, and a ; splits a list only where the text
+# before it holds as many [ as ]. With ITEMS, each ; is left as it is, so that <text>, a list as the gate writes one, splits at
+# every ; into its items, each encoded. Every path in a list here is encoded, and is decoded where a message shows it.
+function(encode out text)
+    string(REPLACE "\\" "<backslash>" text "${text}")
+    string(REPLACE "[" "<lbracket>" text "${text}")
+    string(REPLACE "]" "<rbracket>" text "${text}")
+    if(NOT "${ARGN}" STREQUAL "ITEMS")
+        string(REPLACE ";" "<semicolon>" text "${text}")
+    endif()
+    set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+function(decode out text)
+    string(REPLACE "<rbracket>" "]" text "${text}")
+    string(REPLACE "<lbracket>" "[" text "${text}")
+    string(REPLACE "<semicolon>" ";" text "${text}")
+    string(REPLACE "<backslash>" "\\" text "${text}")
+    set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
 set(problems "")
 foreach(var IN ITEMS SOURCE_DIR BUILD_DIR)
     if("${${var}}" STREQUAL "")
-        string(APPEND problems "${var} is not set\n")
+        string(APPEND problems "${var} is not set or is empty\n")
+    elseif(NOT IS_ABSOLUTE "${${var}}")
+        string(APPEND problems "${var} is '${${var}}', which is not an absolute path, as the gate passes it\n")
     endif()
 endforeach()
+
+# Each item of REGISTERED as the file that it names, normalised, so that one with a dot segment or a doubled separator is that
+# file, each once, and beside each the index of the item that names it first.
+set(registered "")
+set(first_items "")
 if(NOT DEFINED REGISTERED)
     string(APPEND problems "REGISTERED is not set\n")
+else()
+    encode(items "${REGISTERED}" ITEMS)
+    set(index 0)
+    foreach(item IN LISTS items)
+        if("${item}" STREQUAL "")
+            string(APPEND problems "REGISTERED item ${index} is empty, where the gate passes the absolute path of a unit\n")
+        elseif(NOT IS_ABSOLUTE "${item}")
+            decode(shown "${item}")
+            string(APPEND problems "REGISTERED item ${index}, '${shown}', is not an absolute path, as the gate passes each unit\n")
+        else()
+            cmake_path(NORMAL_PATH item OUTPUT_VARIABLE unit)
+            list(FIND registered "${unit}" at)
+            if(at EQUAL -1)
+                list(APPEND registered "${unit}")
+                list(APPEND first_items ${index})
+            else()
+                list(GET first_items ${at} first)
+                decode(shown "${unit}")
+                string(APPEND problems "REGISTERED items ${first} and ${index} both name ${shown}, which the gate registers once\n")
+            endif()
+        endif()
+        math(EXPR index "${index} + 1")
+    endforeach()
 endif()
 if(DEFINED EXCLUDE AND "${EXCLUDE}" STREQUAL "")
     string(APPEND problems "EXCLUDE is empty: name the directories that the gate leaves out, or leave EXCLUDE out\n")
@@ -70,8 +131,9 @@ include("${module}")
 set(database "${BUILD_DIR}/compile_commands.json")
 if(NOT EXISTS "${database}")
     message(FATAL_ERROR "${database} does not exist: the tree was configured without a compile database, which clang-tidy reads. "
-                        "Set CMAKE_EXPORT_COMPILE_COMMANDS in the root CMakeLists.txt, and configure with a Makefiles generator "
-                        "or Ninja.")
+                        "Set CMAKE_EXPORT_COMPILE_COMMANDS ON before the first target of the root CMakeLists.txt: the variable "
+                        "sets each target's EXPORT_COMPILE_COMMANDS when the target is made, and a tree none of whose targets has "
+                        "it on is given no database. Configure with a Makefiles generator or Ninja.")
 endif()
 file(READ "${database}" json)
 string(JSON type ERROR_VARIABLE problem TYPE "${json}")
@@ -82,7 +144,7 @@ if(NOT type STREQUAL "ARRAY")
     message(FATAL_ERROR "${database} is not a compile database: its top level is ${type}, and a database is an array of entries")
 endif()
 
-# The file of each entry, as the entry gives it. CMake writes each as an absolute path.
+# The file of each entry, as the entry gives it, encoded. CMake writes each as an absolute path.
 string(JSON count LENGTH "${json}")
 set(files "")
 set(unread "")
@@ -102,6 +164,7 @@ if(count GREATER 0)
         elseif(NOT IS_ABSOLUTE "${file}")
             string(APPEND unread "\n  entry ${i} names '${file}', which is not an absolute path, as CMake writes each file")
         else()
+            encode(file "${file}")
             list(APPEND files "${file}")
         endif()
     endforeach()
@@ -111,24 +174,26 @@ if(NOT unread STREQUAL "")
 endif()
 
 # ── the units ────────────────────────────────────────────────────────────────
-_build_tools_clang_tidy_select(compiled problem "${SOURCE_DIR}" "${BUILD_DIR}" "${files}" "${EXCLUDE}")
+# The encoding adds no separator or dot and takes none away, it writes different names differently, and the names and extensions
+# that the rule looks for hold no character that it writes: so the rule gives the units that it would give for the paths
+# themselves, each encoded.
+encode(root "${SOURCE_DIR}")
+encode(tree "${BUILD_DIR}")
+encode(exclude "${EXCLUDE}" ITEMS)
+_build_tools_clang_tidy_select(compiled problem "${root}" "${tree}" "${files}" "${exclude}")
 if(NOT "${problem}" STREQUAL "")
+    decode(problem "${problem}")
     message(FATAL_ERROR "the clang-tidy gate cannot list the units of ${database}: ${problem}")
 endif()
 
-# Each registered path, and each file of the database, as the file that it names, as the rule reads the units.
-set(registered "")
-foreach(unit IN LISTS REGISTERED)
-    cmake_path(NORMAL_PATH unit)
-    list(APPEND registered "${unit}")
-endforeach()
-list(SORT registered)
+# Each file of the database as the file that it names, as the rule reads the units.
 set(listed "")
 foreach(file IN LISTS files)
     cmake_path(NORMAL_PATH file)
     list(APPEND listed "${file}")
 endforeach()
 
+list(SORT registered)
 set(unchecked "")
 foreach(unit IN LISTS compiled)
     if(NOT unit IN_LIST registered)
@@ -151,17 +216,24 @@ endforeach()
 set(failures "")
 if(NOT unchecked STREQUAL "")
     list(JOIN unchecked "\n    " shown)
+    decode(shown "${shown}")
     string(APPEND failures "\n  the compile database lists units that were not registered, so they are built and not checked (a "
-                           "target made after build_tools_clang_tidy_add_tests in the root CMakeLists.txt, or a source inside a "
-                           "generator expression?):\n    ${shown}")
+                           "source of a target made, or given to a target by target_sources, after build_tools_clang_tidy_add_tests "
+                           "in the root CMakeLists.txt, or a source inside a generator expression?):\n    ${shown}")
 endif()
 if(NOT unbuilt STREQUAL "")
     list(JOIN unbuilt "\n    " shown)
+    decode(shown "${shown}")
     string(APPEND failures "\n  units were registered that the compile database does not list, so clang-tidy would guess their "
-                           "flags (a source that no target compiles?):\n    ${shown}")
+                           "flags (a source of a target whose EXPORT_COMPILE_COMMANDS is off, as it is on a target made before "
+                           "CMAKE_EXPORT_COMPILE_COMMANDS is set: set the variable ON before the first target of the root "
+                           "CMakeLists.txt; a source of a unity build, whose database lists the batches that it compiles in place "
+                           "of their sources: configure the tree with CMAKE_UNITY_BUILD off; or a source that no target "
+                           "compiles?):\n    ${shown}")
 endif()
 if(NOT left_out STREQUAL "")
     list(JOIN left_out "\n    " shown)
+    decode(shown "${shown}")
     string(APPEND failures "\n  files were registered that the compile database lists and that are no units of the gate: outside "
                            "${SOURCE_DIR}, below ${BUILD_DIR}, a _deps or a directory of EXCLUDE, or not a .cpp, .cc or .cxx "
                            "file:\n    ${shown}")
@@ -170,4 +242,8 @@ if(NOT failures STREQUAL "")
     message(FATAL_ERROR "the clang-tidy units are not the units of ${database}:${failures}")
 endif()
 list(LENGTH compiled units)
-message(STATUS "the ${units} units the gate checks are exactly the ${units} that the tree compiles")
+if(units EQUAL 1)
+    message(STATUS "the one unit the gate checks is exactly the one that the tree compiles")
+else()
+    message(STATUS "the ${units} units the gate checks are exactly the ${units} that the tree compiles")
+endif()

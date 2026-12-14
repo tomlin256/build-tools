@@ -13,19 +13,31 @@
 # What it holds:
 #
 #   - accepts, saying how many units it compared: two units, beside a dependency's source below a _deps, a source generated in the
-#     tree, a file outside the root and one unit in three entries; a registered path with a dot-dot segment, one with a doubled
-#     separator and one with a dot segment, each the unit that it names; the registered units in another order; entries spelt with
-#     dot segments, each the unit that it names; and a unit below each of two directories of EXCLUDE, which nothing registered;
-#   - refuses, naming the units and no other: a unit of the database that is not registered; nothing registered, which names every
-#     unit; a registered unit that the database does not list; both at once; and a registered unit below a directory of EXCLUDE,
-#     which the database lists with a dot segment, as no unit of the gate;
+#     tree, a file outside the root and one unit in three entries; one unit, as one; a registered path with a dot-dot segment, one
+#     with a doubled separator and one with a dot segment, each the unit that it names; the registered units in another order;
+#     entries spelt with dot segments, each the unit that it names; and a unit below each of two directories of EXCLUDE, which
+#     nothing registered;
+#   - refuses, naming the units and no other: a unit of the database that is not registered, with the causes, and two; nothing
+#     registered, which names every unit; a registered unit that the database does not list, with the causes and their remedies,
+#     and two of a unity build, whose database lists the batch that holds them; both at once; a registered header, a file outside
+#     the root, one below the tree and one below a _deps, each of which the database lists, as no units of the gate; and a
+#     registered unit below a directory of EXCLUDE, which the database lists with a dot segment, as no unit of the gate;
 #   - refuses as the gate's rule does: an empty database, with a unit registered and with none, and a directory of EXCLUDE that is
 #     not below the root;
-#   - refuses, naming the database and, for an entry, its index, and comparing nothing: no database; text that is not JSON, with the
-#     parser's reason and no guess at its top level; an object; an entry with no file; and in one database an entry that is not an
-#     object and files that are null, a number, empty and a relative path, every one named in one run;
-#   - refuses, naming each parameter and the usage: no arguments, no SOURCE_DIR, BUILD_DIR or REGISTERED, an empty SOURCE_DIR or
-#     BUILD_DIR, and an empty EXCLUDE;
+#   - refuses, naming the database and, for an entry, its index, and comparing nothing: no database, with the remedy; text that is
+#     not JSON, with the parser's reason and no guess at its top level; an object, a string and a number; an entry with no file;
+#     and in one database an entry that is not an object and files that are null, a number, a boolean, an array, an object, empty
+#     and a relative path, every one named in one run;
+#   - refuses, naming each parameter and the usage, and comparing nothing: no arguments, no SOURCE_DIR, BUILD_DIR or REGISTERED,
+#     an empty SOURCE_DIR or BUILD_DIR, a relative SOURCE_DIR and a relative BUILD_DIR, and an empty EXCLUDE; and items of
+#     REGISTERED, each named with its index: a unit twice, in one spelling and in two, an empty item, a relative one, which is not
+#     taken as below the root, and every one of those in one run;
+#   - takes a path that holds a character that a CMake list gives meaning to as one item: it accepts units beside one below a
+#     directory that opens a bracket, as many as there are; units below directories that open and close a bracket, beside a file
+#     whose name ends in a backslash, with a directory of EXCLUDE that opens a bracket; and a checkout whose path opens a bracket.
+#     It refuses a unit whose path holds a ;, which no REGISTERED can carry, naming it whole; and in that checkout, each kind of
+#     difference, one of them below a directory that closes a bracket and one a header whose name holds a backslash, items of
+#     REGISTERED and a refusal of the rule, each path shown as it is;
 #   - a copy of build-tools that holds the check and every module but the gate's is refused, naming the module, and not with CMake's
 #     own error.
 #
@@ -62,20 +74,24 @@ function(json out text)
 endfunction()
 
 # database(<name> [<file>...]): writes the build tree <root>/build/<name>, whose compile_commands.json has an entry for each <file>,
-# in its order, in the layout that CMake writes, and sets <name> to the tree's path.
+# in its order, in the layout that CMake writes, and sets <name> to the tree's path. Each <file> is read as it was passed, so that
+# one that holds a [, a ] or a ; is one file.
 function(database name)
     set(dir "${root}/build/${name}")
     file(MAKE_DIRECTORY "${dir}")
     json(directory "${dir}")
     set(body "")
     set(separator "")
-    foreach(file IN LISTS ARGN)
-        json(quoted "${file}")
-        json(command "/usr/bin/c++ -O1 -g -o CMakeFiles/unit.dir/unit.cpp.o -c \"${file}\"")
-        string(APPEND body "${separator}{\n  \"directory\": ${directory},\n  \"command\": ${command},\n  \"file\": ${quoted},\n"
-                           "  \"output\": \"CMakeFiles/unit.dir/unit.cpp.o\"\n}")
-        set(separator ",\n")
-    endforeach()
+    if(ARGC GREATER 1)
+        math(EXPR last "${ARGC} - 1")
+        foreach(i RANGE 1 ${last})
+            json(quoted "${ARGV${i}}")
+            json(command "/usr/bin/c++ -O1 -g -o CMakeFiles/unit.dir/unit.cpp.o -c \"${ARGV${i}}\"")
+            string(APPEND body "${separator}{\n  \"directory\": ${directory},\n  \"command\": ${command},\n  \"file\": ${quoted},\n"
+                               "  \"output\": \"CMakeFiles/unit.dir/unit.cpp.o\"\n}")
+            set(separator ",\n")
+        endforeach()
+    endif()
     file(WRITE "${dir}/compile_commands.json" "[\n${body}\n]")
     set(${name} "${dir}" PARENT_SCOPE)
 endfunction()
@@ -84,7 +100,8 @@ endfunction()
 # requires <want>, PASS for an exit of 0 or FAIL for any other, and an output that says each of <needles>, a list, and does not say
 # a needle that starts with !. The output and the error output are read as one, with each run of white space as one space, as CMake
 # wraps the lines of an error. Each argument reaches the child in a bracket argument of a call that cmake_language(EVAL) runs, so
-# that a ; in it splits nothing.
+# that a ; in it splits nothing. The needles are split with each [ and ] written as a word, so that a path that holds one is one
+# needle, and <semicolon> in a needle is a ;.
 function(run_case label want needles)
     set(call "execute_process(COMMAND [==[${CMAKE_COMMAND}]==]")
     if(ARGC GREATER 3)
@@ -103,7 +120,12 @@ function(run_case label want needles)
     elseif(want STREQUAL "FAIL" AND rc EQUAL 0)
         string(APPEND failures "\n  ${label}: passed, want a refusal: ${text}")
     endif()
+    string(REPLACE "[" "<lbracket>" needles "${needles}")
+    string(REPLACE "]" "<rbracket>" needles "${needles}")
     foreach(needle IN LISTS needles)
+        string(REPLACE "<lbracket>" "[" needle "${needle}")
+        string(REPLACE "<rbracket>" "]" needle "${needle}")
+        string(REPLACE "<semicolon>" ";" needle "${needle}")
         if(needle MATCHES "^!(.*)$")
             string(FIND "${text}" "${CMAKE_MATCH_1}" at)
             if(NOT at EQUAL -1)
@@ -126,6 +148,20 @@ set(two "the 2 units the gate checks are exactly the 2 that the tree compiles")
 set(unregistered_text "the compile database lists units that were not registered")
 set(unlisted_text "units were registered that the compile database does not list")
 set(left_out_text "files were registered that the compile database lists and that are no units of the gate")
+# What a refusal of a difference says of its causes, and of how to end each.
+string(CONCAT unregistered_causes "a source of a target made, or given to a target by target_sources, after "
+                                  "build_tools_clang_tidy_add_tests in the root CMakeLists.txt, or a source inside a generator "
+                                  "expression?")
+string(CONCAT unlisted_causes "a source of a target whose EXPORT_COMPILE_COMMANDS is off, as it is on a target made before "
+                              "CMAKE_EXPORT_COMPILE_COMMANDS is set: set the variable ON before the first target of the root "
+                              "CMakeLists.txt; a source of a unity build, whose database lists the batches that it compiles in "
+                              "place of their sources: configure the tree with CMAKE_UNITY_BUILD off; or a source that no target "
+                              "compiles?")
+string(CONCAT no_database_remedy "Set CMAKE_EXPORT_COMPILE_COMMANDS ON before the first target of the root CMakeLists.txt: the "
+                                 "variable sets each target's EXPORT_COMPILE_COMMANDS when the target is made, and a tree none of "
+                                 "whose targets has it on is given no database.")
+# A refusal before any unit is compared says none of these.
+set(not_compared "!${unregistered_text};!${unlisted_text};!${left_out_text};!found no")
 # The start of the usage, which holds no ; that would split a list of needles.
 set(usage "usage: cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> \"-DREGISTERED=<unit>")
 # The directories that the call leaves out, and a unit below each.
@@ -139,6 +175,9 @@ database(accepted "${unit_a}" "${unit_b}" "${unit_b}" "${unit_b}" "${root}/build
          "${root}/build/accepted/gen/g.cpp" /elsewhere/ext.cpp)
 run_case("two units, beside a dependency's source, a generated source, a file outside the root and one unit in three entries" PASS
          "${two}" "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}")
+database(one "${unit_a}" "${root}/build/one/gen/g.cpp")
+run_case("one unit, as one" PASS "the one unit the gate checks is exactly the one that the tree compiles;!the 1 unit"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${one}" "-DREGISTERED=${unit_a}")
 run_case("a registered path with a dot-dot segment is the unit that it names" PASS "${two}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${root}/tests/../tests/unit_a.cpp;${unit_b}")
 run_case("a registered path with a doubled separator and one with a dot segment are the units that they name" PASS "${two}"
@@ -155,19 +194,36 @@ run_case("a unit below each of two directories of EXCLUDE, which nothing registe
 
 # ── refuses, naming the units ────────────────────────────────────────────────
 database(unregistered "${unit_a}" "${unit_b}" "${unit_c}")
-run_case("a unit of the database that is not registered is named" FAIL
-         "${unregistered_text};${unit_c};!${unit_a};!${unit_b};!${unlisted_text};!${left_out_text}"
+run_case("a unit of the database that is not registered is named, with the causes" FAIL
+         "${unregistered_text};${unregistered_causes};${unit_c};!${unit_a};!${unit_b};!${unlisted_text};!${left_out_text}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${unregistered}" "-DREGISTERED=${unit_a};${unit_b}")
+run_case("two units of the database that are not registered are both named" FAIL
+         "${unregistered_text};${unit_b};${unit_c};!${unit_a};!${unlisted_text};!${left_out_text}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${unregistered}" "-DREGISTERED=${unit_a}")
 run_case("nothing registered names every unit" FAIL
          "${unregistered_text};${unit_a};${unit_b};${unit_c};!${unlisted_text};!${left_out_text}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${unregistered}" "-DREGISTERED=")
 database(unbuilt "${unit_a}")
-run_case("a registered unit that the database does not list is named" FAIL
-         "${unlisted_text};${unit_b};!${unit_a};!${unregistered_text};!${left_out_text}"
+run_case("a registered unit that the database does not list is named, with the causes and their remedies" FAIL
+         "${unlisted_text};${unlisted_causes};${unit_b};!${unit_a};!${unregistered_text};!${left_out_text}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${unbuilt}" "-DREGISTERED=${unit_a};${unit_b}")
+# A unity build's entry is the batch that it compiles, in the tree, which holds unit_b and unit_c.
+database(unity "${unit_a}" "${root}/build/unity/CMakeFiles/stub.dir/Unity/unity_0_cxx.cxx")
+run_case("two registered units of a unity build, whose database lists the batch that holds them, are both named" FAIL
+         "${unlisted_text};${unit_b};${unit_c};!${unit_a};!${unregistered_text};!${left_out_text}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${unity}" "-DREGISTERED=${unit_a};${unit_b};${unit_c}")
 database(both "${unit_a}" "${unit_c}")
 run_case("both at once" FAIL "${unregistered_text};${unit_c};${unlisted_text};${unit_b};!${unit_a};!${left_out_text}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${both}" "-DREGISTERED=${unit_a};${unit_b}")
+# A registered file of each kind that the rule leaves out, each of which the database lists: the dependency's is outside the tree.
+set(header "${root}/include/stub/unit.hpp")
+set(generated "${root}/build/non_units/gen/g.cpp")
+set(dependency "${root}/build/other/_deps/dep-src/d.cpp")
+database(non_units "${unit_a}" "${header}" /elsewhere/ext.cpp "${unit_b}" "${generated}" "${dependency}")
+run_case("a registered header, a file outside the root, one below the tree and one below a _deps are each named as no unit" FAIL
+         "${left_out_text};${header};/elsewhere/ext.cpp;${generated};${dependency};!${unit_a};!${unit_b};!${unregistered_text};!${unlisted_text}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${non_units}"
+         "-DREGISTERED=${unit_a};${header};/elsewhere/ext.cpp;${unit_b};${generated};${dependency}")
 # The database spells the canary with a dot segment: it lists the file that the registered path names.
 database(left_out "${unit_a}" "${root}/tests/./canaries/canary.cpp" "${unit_b}" "${sanitizer_canary}")
 run_case("a registered unit below a directory of EXCLUDE, which the database lists, is named as no unit of the gate" FAIL
@@ -188,12 +244,11 @@ run_case("a directory of EXCLUDE that is not below the root" FAIL
 # ── refuses what is not a database as CMake writes one ───────────────────────
 set(none "${root}/build/none")
 file(MAKE_DIRECTORY "${none}")
-run_case("no compile database" FAIL "${none}/compile_commands.json does not exist;CMAKE_EXPORT_COMPILE_COMMANDS"
+run_case("no compile database, with the remedy" FAIL "${none}/compile_commands.json does not exist;${no_database_remedy}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${none}" "-DREGISTERED=${unit_a}")
 
 set(malformed "${root}/build/malformed")
 set(malformed_database "${malformed}/compile_commands.json")
-set(not_compared "!${unregistered_text};!${unlisted_text};!${left_out_text};!found no")
 file(WRITE "${malformed_database}" "this is not json")
 run_case("text that is not JSON, with the parser's reason and no guess at its top level" FAIL
          "${malformed_database} is not a compile database: failed parsing json string;!its top level is;${not_compared}"
@@ -203,34 +258,108 @@ file(WRITE "${malformed_database}" "{\"file\": ${quoted}}")
 run_case("a database that is an object" FAIL
          "${malformed_database} is not a compile database: its top level is OBJECT;${not_compared}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${malformed}" "-DREGISTERED=${unit_a}")
+file(WRITE "${malformed_database}" "${quoted}")
+run_case("a database that is a string" FAIL
+         "${malformed_database} is not a compile database: its top level is STRING;${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${malformed}" "-DREGISTERED=${unit_a}")
+file(WRITE "${malformed_database}" "5")
+run_case("a database that is a number" FAIL
+         "${malformed_database} is not a compile database: its top level is NUMBER;${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${malformed}" "-DREGISTERED=${unit_a}")
 json(directory "${malformed}")
 file(WRITE "${malformed_database}" "[{\"directory\": ${directory}}]")
 run_case("an entry with no file" FAIL "${malformed_database} is not a compile database as CMake writes one;entry 0 has no file;${not_compared}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${malformed}" "-DREGISTERED=${unit_a}")
-# Entries 0 and 6 are units; each between them is named.
+# Entries 0 and 9 are units; each between them is named.
 json(unit_b_quoted "${unit_b}")
 file(WRITE "${malformed_database}"
      "[\n{\"directory\": ${directory}, \"file\": ${quoted}},\n\"an entry\",\n{\"directory\": ${directory}, \"file\": null},\n"
-     "{\"directory\": ${directory}, \"file\": 5},\n{\"directory\": ${directory}, \"file\": \"\"},\n"
-     "{\"directory\": ${directory}, \"file\": \"tests/unit_b.cpp\"},\n{\"directory\": ${directory}, \"file\": ${unit_b_quoted}}\n]")
-run_case("an entry that is no object, and files that are null, a number, empty and relative, every one named in one run" FAIL
-         "entry 1 has no file;entry 2 has no file: its \"file\" is NULL;entry 3 has no file: its \"file\" is NUMBER;entry 4 has no file: its \"file\" is empty;entry 5 names 'tests/unit_b.cpp', which is not an absolute path;!entry 0;!entry 6;${not_compared}"
+     "{\"directory\": ${directory}, \"file\": 5},\n{\"directory\": ${directory}, \"file\": true},\n"
+     "{\"directory\": ${directory}, \"file\": [${quoted}]},\n{\"directory\": ${directory}, \"file\": {\"path\": ${quoted}}},\n"
+     "{\"directory\": ${directory}, \"file\": \"\"},\n{\"directory\": ${directory}, \"file\": \"tests/unit_b.cpp\"},\n"
+     "{\"directory\": ${directory}, \"file\": ${unit_b_quoted}}\n]")
+run_case("an entry that is no object, and files that are null, a number, a boolean, an array, an object, empty and relative, every one named in one run" FAIL
+         "entry 1 has no file;entry 2 has no file: its \"file\" is NULL;entry 3 has no file: its \"file\" is NUMBER;entry 4 has no file: its \"file\" is BOOLEAN;entry 5 has no file: its \"file\" is ARRAY;entry 6 has no file: its \"file\" is OBJECT;entry 7 has no file: its \"file\" is empty;entry 8 names 'tests/unit_b.cpp', which is not an absolute path;!entry 0;!entry 9;${not_compared}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${malformed}" "-DREGISTERED=${unit_a};${unit_b}")
 
-# ── the usage ────────────────────────────────────────────────────────────────
-run_case("no arguments" FAIL "SOURCE_DIR is not set;BUILD_DIR is not set;REGISTERED is not set;${usage}")
-run_case("no SOURCE_DIR" FAIL "SOURCE_DIR is not set;${usage};!BUILD_DIR is not set;!REGISTERED is not set"
+# ── the parameters, refused with the usage ───────────────────────────────────
+run_case("no arguments" FAIL "SOURCE_DIR is not set or is empty;BUILD_DIR is not set or is empty;REGISTERED is not set;${usage}")
+run_case("no SOURCE_DIR" FAIL "SOURCE_DIR is not set or is empty;${usage};!BUILD_DIR is not set;!REGISTERED is not set"
          "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}")
-run_case("no BUILD_DIR" FAIL "BUILD_DIR is not set;${usage};!SOURCE_DIR is not set;!REGISTERED is not set"
+run_case("no BUILD_DIR" FAIL "BUILD_DIR is not set or is empty;${usage};!SOURCE_DIR is not set;!REGISTERED is not set"
          "-DSOURCE_DIR=${root}" "-DREGISTERED=${unit_a};${unit_b}")
 run_case("no REGISTERED" FAIL "REGISTERED is not set;${usage};!SOURCE_DIR is not set;!BUILD_DIR is not set"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}")
-run_case("an empty SOURCE_DIR" FAIL "SOURCE_DIR is not set;${usage}"
+run_case("an empty SOURCE_DIR" FAIL "SOURCE_DIR is not set or is empty;${usage}"
          "-DSOURCE_DIR=" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}")
-run_case("an empty BUILD_DIR" FAIL "BUILD_DIR is not set;${usage}"
+run_case("an empty BUILD_DIR" FAIL "BUILD_DIR is not set or is empty;${usage}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=" "-DREGISTERED=${unit_a};${unit_b}")
+run_case("a relative SOURCE_DIR" FAIL
+         "SOURCE_DIR is 'the checkout', which is not an absolute path, as the gate passes it;${usage};!BUILD_DIR is;${not_compared}"
+         "-DSOURCE_DIR=the checkout" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}")
+run_case("a relative BUILD_DIR" FAIL
+         "BUILD_DIR is 'build/accepted', which is not an absolute path, as the gate passes it;${usage};!SOURCE_DIR is;${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=build/accepted" "-DREGISTERED=${unit_a};${unit_b}")
 run_case("an empty EXCLUDE" FAIL "EXCLUDE is empty: name the directories that the gate leaves out, or leave EXCLUDE out;${usage}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}" "-DEXCLUDE=")
+run_case("a unit registered twice, in one spelling, is named with both items" FAIL
+         "REGISTERED items 0 and 1 both name ${unit_a}, which the gate registers once;${usage};${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_a};${unit_b}")
+run_case("a unit registered twice, in two spellings, is named with both items" FAIL
+         "REGISTERED items 0 and 1 both name ${unit_a}, which the gate registers once;${usage};${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${root}/tests/./unit_a.cpp;${unit_b}")
+run_case("an empty item of REGISTERED is named" FAIL
+         "REGISTERED item 1 is empty, where the gate passes the absolute path of a unit;${usage};${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};;${unit_b}")
+# The database lists the unit that the relative path names below the root.
+run_case("a relative item of REGISTERED is named, and not taken as below the root" FAIL
+         "REGISTERED item 1, 'tests/unit_b.cpp', is not an absolute path, as the gate passes each unit;${usage};${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};tests/unit_b.cpp")
+run_case("every problem of REGISTERED in one run, each item named by its index" FAIL
+         "REGISTERED item 0 is empty;REGISTERED item 2, 'tests/unit_b.cpp', is not an absolute path;REGISTERED items 1 and 3 both name ${unit_a};REGISTERED items 1 and 5 both name ${unit_a};REGISTERED item 6 is empty;!REGISTERED items 3 and 5;!REGISTERED item 4;${usage};${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}"
+         "-DREGISTERED=;${unit_a};tests/unit_b.cpp;${root}/tests//unit_a.cpp;${unit_b};${unit_a};")
+
+# ── paths that hold a character that a CMake list gives meaning to ───────────
+# In a list, a [ that no ] closes and a ] that no [ opened join an item to the ones after it, and so does a \ at the end of one.
+set(opening "${root}/a[1/u.cpp")
+database(brackets "${opening}" "${root}/tests/v.cpp" "${root}/tests/w.cpp")
+run_case("units beside one below a directory that opens a bracket, as many as there are" PASS
+         "the 3 units the gate checks are exactly the 3 that the tree compiles"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${brackets}" "-DREGISTERED=${opening};${root}/tests/v.cpp;${root}/tests/w.cpp")
+set(closing "${root}/tests/close]1/x.cpp")
+set(skipped "${root}/tests/skipped[1")
+database(specials "${opening}" "${root}/include/line\\" "${closing}" "${unit_a}" "${skipped}/s.cpp" "${unit_b}")
+run_case("units below directories that open and close a bracket, beside a file whose name ends in a backslash, with a directory of EXCLUDE that opens a bracket" PASS
+         "the 4 units the gate checks are exactly the 4 that the tree compiles"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${specials}" "-DREGISTERED=${opening};${closing};${unit_a};${unit_b}"
+         "-DEXCLUDE=${skipped};${canaries}")
+database(semicolon "${unit_a}" "${root}/tests/a;b/u.cpp" "${unit_b}")
+run_case("a unit whose path holds a ;, which no REGISTERED can carry, is named whole as not registered" FAIL
+         "${unregistered_text};${root}/tests/a<semicolon>b/u.cpp;!${unlisted_text};!${left_out_text}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${semicolon}" "-DREGISTERED=${unit_a};${unit_b}")
+
+# A checkout whose path opens a bracket, so that every path below it does.
+set(plain_root "${root}")
+set(root "${scratch}/the checkout [1")
+set(bracket_a "${root}/tests/unit_a.cpp")
+set(bracket_b "${root}/tests/unit_b.cpp")
+set(bracket_c "${root}/examples/close]2/unit_c.cpp")
+set(bracket_header "${root}/include/back\\slash.hpp")
+database(bracket_root "${bracket_a}" "${bracket_b}" "${root}/build/bracket_root/gen/g.cpp" "${root}/build/other/_deps/dep-src/d.cpp")
+run_case("a checkout whose path opens a bracket, beside a source generated in the tree and a dependency's source" PASS "${two}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${bracket_root}" "-DREGISTERED=${bracket_a};${bracket_b}")
+database(bracket_differences "${bracket_a}" "${bracket_c}" "${bracket_header}")
+run_case("in a checkout whose path opens a bracket, each kind of difference names its paths as they are" FAIL
+         "${unregistered_text};${bracket_c};${unlisted_text};${bracket_b};${left_out_text};${bracket_header};!${bracket_a}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${bracket_differences}" "-DREGISTERED=${bracket_a};${bracket_b};${bracket_header}")
+run_case("in a checkout whose path opens a bracket, items of REGISTERED are named as they are" FAIL
+         "REGISTERED item 1, 'tests/x[2.cpp', is not an absolute path;REGISTERED items 0 and 2 both name ${bracket_a};${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${bracket_root}" "-DREGISTERED=${bracket_a};tests/x[2.cpp;${root}/tests/./unit_a.cpp")
+run_case("in a checkout whose path opens a bracket, a refusal of the rule names its paths as they are" FAIL
+         "EXCLUDE '${scratch}/elsewhere[2' is not a directory below the root ${root}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${bracket_root}" "-DREGISTERED=${bracket_a};${bracket_b}" "-DEXCLUDE=${scratch}/elsewhere[2")
+set(root "${plain_root}")
 
 # ── the copy's module ────────────────────────────────────────────────────────
 # A copy of build-tools that holds the check, VERSION and every module but the gate's: the check names the module that it lacks.
