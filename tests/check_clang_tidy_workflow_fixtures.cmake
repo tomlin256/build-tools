@@ -16,21 +16,45 @@
 #
 #   - accepted: each shape, whose comments break every rule, and which between them write each variable of the env in its three
 #     forms and turn the gate on with the value or the whole argument quoted; the first with LEGS in the other order, with its
-#     configure split over lines that end in \, and with no CONFIGURE_WITH;
+#     configure split over lines that end in \, in a workflow that breaks its lines with CRLF and in one that breaks them with a
+#     CR alone, and with no CONFIGURE_WITH; a cmake command in each mode that does not configure; Homebrew's tool and the gate
+#     written without quotes; the gate typed :FILEPATH, and typed :STRING in two words; a run whose $(...), unquoted, holds a
+#     pipe; a --preset in quotes, and one after an =; command -v, which runs nothing; an install step's if: in ${{ }} with a
+#     comment after it; an exec that only redirects the shell's output;
 #   - refused, each named: a major written as clang-tidy-<n>, as clang-tidy <n> in a step's name, and in apt.llvm.org's
 #     repository; LLVM_MAJOR other than MAJOR, on no line, on two and not a number; no apt source line; no apt-get install of the
 #     tool, and one of the package with a suffix; an apt leg's tool with a suffix, with a prefix and with no major, and none
-#     written; a Homebrew leg's tool other than Homebrew's llvm, and none at all; a write of a tool besides the two; CLANG_TIDY set
-#     other than in $GITHUB_ENV; a configure without the option, with the option set to another tool, and without an argument of
-#     CONFIGURE_WITH, in each shape; a second configure without the option; no configure; a ctest without -R '^clang_tidy_', one
-#     with -E '^clang_tidy_' in its place, and one without it after && on its line; only -N runs and only --show-only runs; a piped
-#     run, one of ctest by its path, and one piped on its next line; no ctest; continue-on-error, || true and || :; a leg missing,
-#     one too many, and one twice; a matrix with more os: lines than preset: lines; a job that does not run on the matrix's os; a
-#     preset that is no test preset, and one that is no configure preset; no CMakePresets.json; a --preset that is not the
-#     matrix's; no --preset; every problem of a workflow in one run;
-#   - the parameters: no SOURCE_DIR, no WORKFLOW, one that is not there and an absolute one, no OPTION_NAME and one that is no name,
-#     no MAJOR and one that is no number, no LEGS, a leg that is not <runner>:<preset>, one on a runner of no kind that the check
-#     knows, one named twice, and a CONFIGURE_WITH argument with a space, each refused, naming it.
+#     written; a Homebrew leg's tool other than Homebrew's llvm, and none at all; a write of a tool besides the two; CLANG_TIDY
+#     set other than in $GITHUB_ENV, exported, written in single quotes, with printf, with printf and one argument, and with tee,
+#     written with a ${{ }} that holds a }, and set by a step's env:; an apt install step with if: false, and a Homebrew one that
+#     runs on Linux;
+#   - refused, each named: a configure without the option, with the option set to another tool, and without an argument of
+#     CONFIGURE_WITH, in each shape; a second configure without the option, and one without an argument of CONFIGURE_WITH; a
+#     configure carried on by a \ to an empty line, which ends it; no configure; a configure that sets a variable of
+#     CONFIGURE_WITH again, that sets the option again, empty and typed, that unsets the option, that unsets a variable of
+#     CONFIGURE_WITH with a pattern, with -Wno-dev, and with -C; the gate in a YAML comment and in a shell comment; a configure
+#     without the gate after each word that can come before a program, and after an option of one, and an option that takes a
+#     word: sudo, sudo -E, sudo -u, env with a variable and env -u, command, exec, time, and time by its path with -p;
+#   - refused, each named: a ctest without -R '^clang_tidy_', one whose one -R selects one clang_tidy_ test, one with -E
+#     '^clang_tidy_' in its place, and one without it after && on its line; only -N runs and only --show-only runs; a piped run,
+#     one of ctest by its path, and one piped on its next line; no ctest; a run that selects with each selector besides the one
+#     -R, and with a second -R; a run with each word with which ctest runs no test; a run with each word that names another tree
+#     or presets, sets what an empty selection does, or forwards arguments to every test; a run without --preset, and one of
+#     another preset; CTEST_NO_TESTS_ACTION in the env; a run followed by && and a line, in the background with & before a wait on
+#     its next line and before one on its line, followed by ||, and piped with |&; a run after &&, and after ||; a piped run past
+#     a # inside a word; a run after exit, and after an exec of a program; a piped run after env, command, exec, sudo -u and time;
+#   - refused, each named: continue-on-error, || true and || :; an if: on the job, if: false on the configure step, and an if: on
+#     the step that runs ctest; shell: sh, bash {0}, bash -l {0} and pwsh; set +e, set +o errexit, set -x +e and set +eu, shopt -u
+#     -o errexit, and a trap; a run inside if, while, for, case, a group in { }, a subshell, a function, one declared with the
+#     keyword function, and a here-document; a run: > block, a plain run: value continued on its next line, a run only in an env:
+#     block scalar, and a run: value in quotes and one that is an alias;
+#   - refused, each named: a leg missing, one too many, and one twice; a runner paired with another leg's preset; a matrix with
+#     more os: lines than preset: lines; a job that does not run on the matrix's os; a preset that is no test preset, and one that
+#     is no configure preset; no CMakePresets.json; a --preset that is not the matrix's; no --preset; every problem of a workflow
+#     in one run;
+#   - the parameters: no SOURCE_DIR, no WORKFLOW, one that is not there and an absolute one, no OPTION_NAME and one that is no
+#     name, no MAJOR and one that is no number, no LEGS, a leg that is not <runner>:<preset>, one on a runner of no kind that the
+#     check knows, one named twice, and a CONFIGURE_WITH argument with a space, each refused, naming it.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the check and must fail here.
 
@@ -336,6 +360,31 @@ function(check_one label dir)
     set(failures "${failures}" PARENT_SCOPE)
 endfunction()
 
+# two_edited(<name> <label> <old> <new> [<needles>]) and one_edited(...): the check over a checkout of the shape in a directory
+# named <name>, whose workflow has <new> in place of <old>. It passes where no needles are given.
+function(two_edited name label old new)
+    two(${name})
+    edit("${${name}}" "${workflow}" "${old}" "${new}")
+    if(ARGC GREATER 4)
+        check_two("${label}" "${${name}}" "${ARGV4}")
+    else()
+        check_two("${label}" "${${name}}")
+    endif()
+    set(cases ${cases} PARENT_SCOPE)
+    set(failures "${failures}" PARENT_SCOPE)
+endfunction()
+function(one_edited name label old new)
+    one(${name})
+    edit("${${name}}" "${workflow}" "${old}" "${new}")
+    if(ARGC GREATER 4)
+        check_one("${label}" "${${name}}" "${ARGV4}")
+    else()
+        check_one("${label}" "${${name}}")
+    endif()
+    set(cases ${cases} PARENT_SCOPE)
+    set(failures "${failures}" PARENT_SCOPE)
+endfunction()
+
 set(configure_line [=[
       run: cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated -DSTUB_CLANG_TIDY="$CLANG_TIDY"
 ]=])
@@ -365,6 +414,13 @@ set(literal "names the tool with a literal major, where it must say clang-tidy-$
 set(apt_tool_missing "no line writes CLANG_TIDY=clang-tidy-$LLVM_MAJOR to $GITHUB_ENV, the tool of the apt legs")
 set(brew_tool_missing "no line writes CLANG_TIDY=$(brew --prefix llvm)/bin/clang-tidy to $GITHUB_ENV, the tool of the Homebrew legs")
 set(no_gate "a configure does not turn the gate on with -DSTUB_CLANG_TIDY=\"$CLANG_TIDY\"")
+set(lists_only "every ctest command only lists tests or runs none")
+set(piped_run "a run of the tests is piped, and a pipe's status is its last command's")
+set(selects_besides "a ctest command selects or leaves out tests besides -R '^clang_tidy_', with")
+set(step_if "a step that configures or runs ctest has an if:, which can skip it")
+set(compound "a compound command or a here-document, inside which a line that this check reads as a run may never run")
+set(env_named "a command names $GITHUB_ENV other than as echo \"<NAME>=<value>\" >> \"$GITHUB_ENV\"")
+set(version_line "        cmake --version | head -1\n")
 
 # ── accepted ─────────────────────────────────────────────────────────────────
 two(accept_two)
@@ -386,6 +442,66 @@ edit("${continued}" "${workflow}" "${configure_line}" [=[
           -DSTUB_CLANG_TIDY="$CLANG_TIDY"
 ]=])
 check_two("a configure split over lines that end in \\" "${continued}")
+
+# YAML reads a CRLF and a CR alone as a line break, and gives bash a line feed for each, so that the split configure is read
+# whole.
+file(READ "${continued}/${workflow}" continued_text)
+two(crlf)
+string(REPLACE "\n" "\r\n" crlf_text "${continued_text}")
+put("${crlf}" "${workflow}" "${crlf_text}")
+check_two("a split configure in a workflow that breaks its lines with CRLF" "${crlf}")
+two(lone_cr)
+string(REPLACE "\n" "\r" cr_text "${continued_text}")
+put("${lone_cr}" "${workflow}" "${cr_text}")
+check_two("a split configure in a workflow that breaks its lines with a CR alone" "${lone_cr}")
+# bash ends a command that a \ carries on to an empty line there, and runs the next line as a command of its own.
+two(blank_continued)
+edit("${blank_continued}" "${workflow}" "${configure_line}" [=[
+      run: |
+        cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated \
+
+          -DSTUB_CLANG_TIDY="$CLANG_TIDY"
+]=])
+check_two("a configure carried on by a \\ to an empty line, which ends it" "${blank_continued}" "${no_gate}")
+
+# A cmake command in each mode that does not configure: none of them turns the gate on, and none has to.
+two_edited(modes "a cmake command in each mode that does not configure" "${version_line}" [=[
+        cmake --version | head -1
+        cmake --build --preset ${{ matrix.preset }} --target help
+        cmake --install build/tree --prefix "$RUNNER_TEMP/stage"
+        cmake --open build/tree
+        cmake -E echo "cmake runs a command"
+        cmake -P cmake/print_version.cmake
+        cmake --find-package -DNAME=Threads -DCOMPILER_ID=GNU -DLANGUAGE=CXX -DMODE=EXIST
+        cmake --system-information info.txt
+        cmake --list-presets=all
+        cmake --help-command add_test
+        cmake --help
+]=])
+two(unquoted)
+edit("${unquoted}" "${workflow}" [=[echo "CLANG_TIDY=$(brew --prefix llvm)/bin/clang-tidy" >> "$GITHUB_ENV"]=]
+                                 [=[echo CLANG_TIDY=$(brew --prefix llvm)/bin/clang-tidy >> $GITHUB_ENV]=])
+edit("${unquoted}" "${workflow}" [=[-DSTUB_CLANG_TIDY="$CLANG_TIDY"]=] [=[-DSTUB_CLANG_TIDY=${{ env.CLANG_TIDY }}]=])
+check_two("Homebrew's tool and the gate written without quotes" "${unquoted}")
+two_edited(typed "the gate typed :FILEPATH" [=[-DSTUB_CLANG_TIDY="$CLANG_TIDY"]=] [=[-DSTUB_CLANG_TIDY:FILEPATH="$CLANG_TIDY"]=])
+one_edited(typed_apart "the gate typed :STRING, in two words" [=["-DLIB_CLANG_TIDY=$CLANG_TIDY"]=]
+           [=[-D LIB_CLANG_TIDY:STRING="${CLANG_TIDY}"]=])
+one_edited(pipe_inside "a run whose $(...), unquoted, holds a pipe" [=[-j "$(nproc)"]=] [=[-j $(nproc | head -1)]=])
+two(preset_spellings)
+edit("${preset_spellings}" "${workflow}" "${configure_line}" [=[
+      run: cmake --preset "${{ matrix.preset }}" -Werror=author -Werror=deprecated -DSTUB_CLANG_TIDY="$CLANG_TIDY"
+]=])
+edit("${preset_spellings}" "${workflow}" "${run_line}" [=[
+        ctest --preset=${{ matrix.preset }} -R '^clang_tidy_' -j "$cores"
+]=])
+check_two("a --preset in quotes, and one after an =" "${preset_spellings}")
+two_edited(command_v "command -v, which runs nothing" "${version_line}" "        command -v cmake ctest\n${version_line}")
+two_edited(if_expression "an install step's if: in \${{ }}, with a comment" "      if: runner.os == 'Linux'\n"
+           "      if: \${{ runner.os == 'Linux' }} # the apt leg\n")
+# An exec with no program, which only redirects the shell's output, after which the shell runs on.
+two_edited(exec_redirect "an exec that only redirects" "${list_line}" "        exec > >(tee \"$RUNNER_TEMP/clang-tidy.log\") 2>&1
+        exec 3> \"$RUNNER_TEMP/fd3.log\"
+${list_line}")
 
 # ── refused: the major ───────────────────────────────────────────────────────
 two(literal_tool)
@@ -447,7 +563,28 @@ check_two("no Homebrew tool for a macOS leg" "${no_brew}" "${brew_tool_missing} 
 two(not_exported)
 edit("${not_exported}" "${workflow}" "${apt_write}" [=[echo "CLANG_TIDY=clang-tidy-$LLVM_MAJOR"]=])
 check_two("CLANG_TIDY set other than in GITHUB_ENV" "${not_exported}"
-          "a line sets CLANG_TIDY other than by writing it to $GITHUB_ENV;${apt_tool_missing}")
+          "a line sets or names CLANG_TIDY other than by writing it to $GITHUB_ENV with echo;${apt_tool_missing}")
+two_edited(exported "CLANG_TIDY exported" "${version_line}" "        export CLANG_TIDY=/usr/bin/true\n${version_line}"
+           "a line sets or names CLANG_TIDY other than by writing it to $GITHUB_ENV with echo")
+two_edited(single_quoted "a write of CLANG_TIDY in single quotes" "${version_line}"
+           "${version_line}        echo 'CLANG_TIDY=/usr/bin/true' >> \"$GITHUB_ENV\"\n"
+           "a line sets CLANG_TIDY to '/usr/bin/true', which is neither")
+two_edited(printf_write "a write of CLANG_TIDY with printf" "${version_line}"
+           "${version_line}        printf 'CLANG_TIDY=%s\\n' /usr/bin/true >> \"$GITHUB_ENV\"\n" "${env_named}")
+two_edited(printf_alone "a write of the tool with printf and one argument" "${version_line}"
+           "${version_line}        printf \"CLANG_TIDY=clang-tidy-$LLVM_MAJOR\" >> \"$GITHUB_ENV\"\n" "${env_named}")
+two_edited(format_value "a write whose value is a \${{ }} that holds a }" "${version_line}"
+           "${version_line}        echo CLANG_TIDY=\${{ format('clang-tidy-{0}', env.LLVM_MAJOR) }} >> \"$GITHUB_ENV\"\n"
+           "a line sets CLANG_TIDY to '\${{ format('clang-tidy-{0}', env.LLVM_MAJOR) }}', which is neither")
+two_edited(tee_write "a write of CLANG_TIDY with tee" "${version_line}"
+           "${version_line}        echo \"CLANG_TIDY=/usr/bin/true\" | tee -a \"$GITHUB_ENV\"\n" "${env_named}")
+two_edited(step_env "a step's env: that sets CLANG_TIDY" "    - name: Configure\n"
+           "    - name: Configure\n      env:\n        CLANG_TIDY: /usr/bin/true\n"
+           "an env: sets CLANG_TIDY, which the steps that it covers read in place of what was written to $GITHUB_ENV")
+two_edited(apt_if_false "an apt install step with if: false" "      if: runner.os == 'Linux'\n" "      if: false\n"
+           "a step that writes the apt tool has an if: other than runner.os == 'Linux', which can leave an apt leg without its tool (if: false)")
+two_edited(brew_if_linux "a Homebrew install step that runs on Linux" "      if: runner.os == 'macOS'\n" "      if: runner.os == 'Linux'\n"
+           "a step that writes Homebrew's tool has an if: other than runner.os == 'macOS'")
 
 # ── refused: the configure ───────────────────────────────────────────────────
 two(no_option)
@@ -473,14 +610,51 @@ edit("${second_configure}" "${workflow}" "${configure_line}" "${configure_line}
       run: cmake --preset \${{ matrix.preset }} -Werror=author -Werror=deprecated
 ")
 check_two("a second configure without the option" "${second_configure}" "${no_gate}")
+two_edited(second_strict "a second configure without an argument of CONFIGURE_WITH" "${configure_line}" "${configure_line}
+    - name: Configure again
+      run: cmake --preset \${{ matrix.preset }} -Werror=author -DSTUB_CLANG_TIDY=\"$CLANG_TIDY\"
+" "a configure does not pass -Werror=deprecated, which CONFIGURE_WITH names")
 two(no_configure)
 edit("${no_configure}" "${workflow}" "    - name: Configure\n${configure_line}" "")
 check_two("no configure" "${no_configure}" "no cmake command of the workflow configures a tree")
+
+set(gate_arg [=[-DSTUB_CLANG_TIDY="$CLANG_TIDY"]=])
+one_edited(benchmarks_off "a configure that sets a variable of CONFIGURE_WITH again" [=["-DLIB_CLANG_TIDY=$CLANG_TIDY"]=]
+           [=["-DLIB_CLANG_TIDY=$CLANG_TIDY" -DLIB_BUILD_BENCHMARKS=OFF]=]
+           "a configure sets LIB_BUILD_BENCHMARKS 2 times, and the last one counts, where CONFIGURE_WITH sets it once")
+two_edited(gate_twice "a configure that sets the option again, empty" "${gate_arg}" "${gate_arg} -DSTUB_CLANG_TIDY="
+           "a configure sets STUB_CLANG_TIDY 2 times, and the last one counts")
+two_edited(gate_typed_twice "a configure that sets the option again, typed" "${gate_arg}"
+           "${gate_arg} -DSTUB_CLANG_TIDY:FILEPATH=/usr/bin/true" "a configure sets STUB_CLANG_TIDY 2 times")
+two_edited(gate_unset "a configure that unsets the option" "${gate_arg}" "${gate_arg} -U STUB_CLANG_TIDY"
+           "a configure unsets STUB_CLANG_TIDY with -USTUB_CLANG_TIDY")
+one_edited(glob_unset "a configure that unsets a variable of CONFIGURE_WITH with a pattern" [=["-DLIB_CLANG_TIDY=$CLANG_TIDY"]=]
+           [=["-DLIB_CLANG_TIDY=$CLANG_TIDY" '-ULIB_BUILD_*']=] "a configure unsets LIB_BUILD_BENCHMARKS with -ULIB_BUILD_*")
+two_edited(no_dev "a configure with -Wno-dev" " -Werror=deprecated -DSTUB" " -Werror=deprecated -Wno-dev -DSTUB"
+           "a configure passes -Wno-dev, which can undo an argument of CONFIGURE_WITH")
+two_edited(cache_script "a configure that loads a cache script" " -Werror=deprecated -DSTUB" " -Werror=deprecated -C ci.cmake -DSTUB"
+           "a configure loads a cache script with -C")
+two_edited(yaml_comment "a configure whose gate is in a YAML comment" "${configure_line}" [=[
+      run: cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated #-DSTUB_CLANG_TIDY="$CLANG_TIDY"
+]=] "${no_gate}")
+two_edited(shell_comment "a configure whose gate is in a shell comment" "${configure_line}" [=[
+      run: |
+        cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated # -DSTUB_CLANG_TIDY="$CLANG_TIDY"
+]=] "${no_gate}")
+# The words before a program: each one, and the options after one with the word after an option that takes one.
+foreach(prefix IN ITEMS sudo "sudo -E" "sudo -u \"$USER\"" "env CMAKE_COLOR_DIAGNOSTICS=ON" "env -u CC" command exec time "/usr/bin/time -p")
+    string(MAKE_C_IDENTIFIER "prefix_${prefix}" name)
+    two_edited(${name} "a configure without the gate after ${prefix}" "${version_line}"
+               "        ${prefix} cmake --preset \${{ matrix.preset }} -Werror=author -Werror=deprecated\n${version_line}" "${no_gate}")
+endforeach()
 
 # ── refused: the run ─────────────────────────────────────────────────────────
 two(no_select)
 edit("${no_select}" "${workflow}" "${run_line}" "        ctest --preset \${{ matrix.preset }} -j \"$cores\"\n")
 check_two("a ctest without -R '^clang_tidy_'" "${no_select}" "a ctest command does not select the gate's tests with -R '^clang_tidy_'")
+two_edited(narrow_select "a ctest whose one -R selects one clang_tidy_ test" "${run_line}"
+           "        ctest --preset \${{ matrix.preset }} -R '^clang_tidy_version' -j \"$cores\"\n"
+           "a ctest command does not select the gate's tests with -R '^clang_tidy_'")
 two(excluded)
 edit("${excluded}" "${workflow}" "${run_line}" "        ctest --preset \${{ matrix.preset }} -E '^clang_tidy_' -j \"$cores\"\n")
 check_two("a ctest that leaves the gate's tests out with -E" "${excluded}" "a ctest command does not select the gate's tests")
@@ -489,22 +663,90 @@ edit("${after_and}" "${workflow}" "${run_line}" "        echo start && ctest --p
 check_two("a ctest without -R after another command on its line" "${after_and}" "a ctest command does not select the gate's tests")
 two(only_lists)
 edit("${only_lists}" "${workflow}" "${run_line}" "")
-check_two("only -N runs" "${only_lists}" "every ctest command only lists tests (-N or --show-only): none runs them")
+check_two("only -N runs" "${only_lists}" "${lists_only}")
 two(show_only)
 edit("${show_only}" "${workflow}" "${run_line}" "        ctest --preset \${{ matrix.preset }} -R '^clang_tidy_' --show-only=json-v1\n")
-check_two("only --show-only runs" "${show_only}" "every ctest command only lists tests (-N or --show-only): none runs them")
+check_two("only --show-only runs" "${show_only}" "${lists_only}")
 two(piped)
 edit("${piped}" "${workflow}" "-j \"$cores\"\n" "-j \"$cores\" | tee ctest.log\n")
-check_two("a piped run" "${piped}" "a line that runs the tests holds a |")
+check_two("a piped run" "${piped}" "${piped_run}")
 two(piped_by_path)
 edit("${piped_by_path}" "${workflow}" "${run_line}" "        /usr/local/bin/ctest --preset \${{ matrix.preset }} -R '^clang_tidy_' -j \"$cores\" | tee ctest.log\n")
-check_two("a piped run of ctest by its path" "${piped_by_path}" "a line that runs the tests holds a |")
+check_two("a piped run of ctest by its path" "${piped_by_path}" "${piped_run}")
 two(piped_on)
 edit("${piped_on}" "${workflow}" "-j \"$cores\"\n" "-j \"$cores\" \\\n          | tee ctest.log\n")
-check_two("a run piped on its next line" "${piped_on}" "a line that runs the tests holds a |")
+check_two("a run piped on its next line" "${piped_on}" "${piped_run}")
 two(no_ctest)
 edit("${no_ctest}" "${workflow}" "${list_line}${run_line}" "")
 check_two("no ctest" "${no_ctest}" "the workflow never runs ctest")
+
+# Each selector besides the one -R, and a second -R, in the run.
+foreach(selector IN ITEMS "-R '^clang_tidy_version'" "-E '^clang_tidy_canary'" "--exclude-regex=canary" "--tests-regex version"
+                          "-L lint" "--label-regex lint" "-LE slow" "--label-exclude slow" "-I 1,2" "--tests-information 1,2"
+                          "-U" "--union" "--rerun-failed" "--out-of-date" "--tests-from-file t.txt" "--exclude-from-file t.txt"
+                          "-FA db" "--fixture-exclude-any db" "-FS db" "--fixture-exclude-setup db" "-FC db"
+                          "--fixture-exclude-cleanup db")
+    string(REGEX MATCH "^[^ ]+" word "${selector}")
+    string(MAKE_C_IDENTIFIER "selector_${selector}" name)
+    two_edited(${name} "a run that selects with ${selector} too" "-j \"$cores\"\n" "-j \"$cores\" ${selector}\n"
+               "${selects_besides} ${word}")
+endforeach()
+# Each word with which ctest runs no test, in the run.
+foreach(no_run IN ITEMS --print-labels --version --help --help-full --list-presets "--show-only=human" "-S gate.cmake"
+                        "-SP gate.cmake" "--script gate.cmake" "--script-new-process gate.cmake" "-D Experimental"
+                        "--dashboard Experimental" "-T Test" "--test-action Test" "-M Nightly" "--test-model Nightly"
+                        "--build-and-test . build/tree")
+    string(MAKE_C_IDENTIFIER "no_run_${no_run}" name)
+    two_edited(${name} "a run with ${no_run}, which runs no test" "-j \"$cores\"\n" "-j \"$cores\" ${no_run}\n" "${lists_only}")
+endforeach()
+# Each word that names another tree or presets, sets what an empty selection does, or forwards arguments to every test.
+foreach(elsewhere IN ITEMS "--test-dir build/tree" "--test-dir=build/tree" "--build-dir build/tree" "--presets-file other.json"
+                           "--no-tests=ignore" "--no-tests ignore" "-- --extra")
+    string(REGEX MATCH "^[^ ]+" word "${elsewhere}")
+    string(MAKE_C_IDENTIFIER "elsewhere_${elsewhere}" name)
+    two_edited(${name} "a run with ${elsewhere}" "-j \"$cores\"\n" "-j \"$cores\" ${elsewhere}\n" "a ctest command says ${word}, which")
+endforeach()
+two_edited(run_off_preset "a run without --preset" "${run_line}" "        ctest -R '^clang_tidy_' -j \"$cores\"\n"
+           "a ctest command does not test the matrix's preset with --preset \${{ matrix.preset }}")
+two_edited(run_other_preset "a run of another preset" "${run_line}"
+           "        ctest --preset \${{ matrix.preset }}-asan -R '^clang_tidy_' -j \"$cores\"\n"
+           "a ctest command does not test the matrix's preset;a --preset argument is not the matrix's preset")
+two_edited(no_tests_env "CTEST_NO_TESTS_ACTION in the env" "  LLVM_MAJOR: \"23\"\n" "  LLVM_MAJOR: \"23\"\n  CTEST_NO_TESTS_ACTION: ignore\n"
+           "a line names CTEST_NO_TESTS_ACTION, which can make a ctest that selects no test pass")
+
+# What follows a run, and what comes before it.
+two_edited(and_after "a run followed by && and a line after it" "${run_line}" [=[
+        ctest --preset ${{ matrix.preset }} -R '^clang_tidy_' -j "$cores" && echo clean
+        echo "the gate ran"
+]=] "a run of the tests is followed by &&, and bash goes on past a command that fails before &&")
+two_edited(background "a run in the background, and a wait" "${run_line}" [=[
+        ctest --preset ${{ matrix.preset }} -R '^clang_tidy_' -j "$cores" &
+        wait
+]=] "a run of the tests is put in the background with &, so its status is not the step's")
+two_edited(background_on "a run in the background before another command on its line" "${run_line}" [=[
+        ctest --preset ${{ matrix.preset }} -R '^clang_tidy_' -j "$cores" & wait
+]=] "a run of the tests is put in the background with &")
+two_edited(or_after "a run followed by ||" "${run_line}" [=[
+        ctest --preset ${{ matrix.preset }} -R '^clang_tidy_' -j "$cores" || { echo "the gate failed"; exit 1; }
+]=] "a run of the tests is followed by ||, so the step's status is the command's after it and not the run's;holds {, ${compound}")
+two_edited(piped_stderr "a run piped with |&" "-j \"$cores\"\n" "-j \"$cores\" |& tee ctest.log\n" "${piped_run}")
+two_edited(after_and_run "a run after &&" "${run_line}"
+           "        echo start && ctest --preset \${{ matrix.preset }} -R '^clang_tidy_' -j \"$cores\"\n"
+           "a run of the tests comes after &&, so another command's status decides whether it runs")
+two_edited(after_or_run "a run after ||" "${run_line}"
+           "        test -n \"$CI\" || ctest --preset \${{ matrix.preset }} -R '^clang_tidy_' -j \"$cores\"\n"
+           "a run of the tests comes after ||")
+two_edited(hash_in_word "a piped run past a # inside a word" "-j \"$cores\"\n" "-j \"$cores\" --output-junit ctest#tidy.xml | tee ctest.log\n"
+           "${piped_run}")
+two_edited(exit_before "a run after exit" "${run_line}" "        exit 0\n${run_line}"
+           "a run of the tests comes after exit 0 in its step, which ends the shell before it")
+two_edited(exec_before "a run after an exec of a program" "${run_line}" "        exec echo done\n${run_line}"
+           "a run of the tests comes after exec echo done in its step")
+foreach(prefix IN ITEMS "env CTEST_OUTPUT_ON_FAILURE=1" command exec "sudo -u \"$USER\"" time)
+    string(MAKE_C_IDENTIFIER "run_prefix_${prefix}" name)
+    two_edited(${name} "a piped run after ${prefix}" "${run_line}"
+               "        ${prefix} ctest --preset \${{ matrix.preset }} -R '^clang_tidy_' -j \"$cores\" | tee ctest.log\n" "${piped_run}")
+endforeach()
 
 # ── refused: what lets a job pass by failing ─────────────────────────────────
 two(continues)
@@ -517,6 +759,79 @@ two(or_colon)
 edit("${or_colon}" "${workflow}" "        brew install llvm\n" "        brew install llvm ||:\n")
 check_two("|| :" "${or_colon}" "a line says '|| true' or '|| :';brew install llvm ||:")
 
+set(run_step "    - name: clang-tidy\n      run: |\n")
+two_edited(job_if "an if: on the job" "    runs-on: \${{ matrix.os }}\n" "    if: github.event_name == 'push'\n    runs-on: \${{ matrix.os }}\n"
+           "the job has an if:, which can skip it and every run with it")
+two_edited(configure_if "if: false on the configure step" "    - name: Configure\n" "    - name: Configure\n      if: false\n"
+           "${step_if} (if: false)")
+two_edited(run_if "an if: on the step that runs ctest" "${run_step}" "    - name: clang-tidy\n      if: runner.os == 'Linux'\n      run: |\n"
+           "${step_if} (if: runner.os == 'Linux')")
+foreach(shell IN ITEMS sh "bash {0}" "bash -l {0}" pwsh)
+    string(MAKE_C_IDENTIFIER "shell_${shell}" name)
+    two_edited(${name} "shell: ${shell}" "${run_step}" "    - name: clang-tidy\n      shell: ${shell}\n      run: |\n"
+               "a shell: other than bash, which GitHub runs with -e")
+endforeach()
+foreach(off IN ITEMS "set +e" "set +o errexit" "set -x +e" "set +eu")
+    string(MAKE_C_IDENTIFIER "errexit_${off}" name)
+    two_edited(${name} "${off}" "${list_line}" "        ${off}\n${list_line}" "a set turns errexit off, so that the step runs on past a failing command")
+endforeach()
+two_edited(shopt_off "shopt -u -o errexit" "${list_line}" "        shopt -u -o errexit\n${list_line}" "a shopt turns errexit off")
+two_edited(trapped "a trap" "${list_line}" "        trap 'exit 0' EXIT\n${list_line}" "a trap, which can end a failing step with the status of its own command")
+
+# A run inside a compound command or a here-document, which might never run.
+set(gate_run [=[ctest --preset ${{ matrix.preset }} -R '^clang_tidy_' -j "$cores"]=])
+foreach(form IN ITEMS if while for case group subshell function keyword heredoc)
+    if(form STREQUAL "if")
+        set(text "        if false; then\n          ${gate_run}\n        fi\n")
+        set(word if)
+    elseif(form STREQUAL "while")
+        set(text "        while false; do\n          ${gate_run}\n        done\n")
+        set(word while)
+    elseif(form STREQUAL "for")
+        set(text "        for preset in none; do\n          ${gate_run}\n        done\n")
+        set(word for)
+    elseif(form STREQUAL "case")
+        set(text "        case x in\n          y)\n            ${gate_run}\n            ;;\n        esac\n")
+        set(word case)
+    elseif(form STREQUAL "group")
+        set(text "        false && {\n          ${gate_run}\n        }\n")
+        set(word "{")
+    elseif(form STREQUAL "subshell")
+        set(text "        false && (\n          ${gate_run}\n        )\n")
+        set(word "(")
+    elseif(form STREQUAL "function")
+        set(text "        gate() {\n          ${gate_run}\n        }\n")
+        set(word "gate()")
+    elseif(form STREQUAL "keyword")
+        set(text "        function gate {\n          ${gate_run}\n        }\n")
+        set(word function)
+    else()
+        set(text "        cat > gate.sh <<EOF\n        ${gate_run}\n        EOF\n")
+        set(word "<<")
+    endif()
+    two_edited(compound_${form} "a run inside ${form}" "${run_line}" "${text}" "a step that runs the tests holds ${word}, ${compound}")
+endforeach()
+
+# The YAML around the shell.
+two_edited(folded "a run: > block" "${configure_line}" [=[
+      run: >
+        cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated
+        -DSTUB_CLANG_TIDY="$CLANG_TIDY"
+]=] "a run: > block, whose lines YAML folds into one")
+two_edited(continued_plain "a plain run: value continued on its next line" "${configure_line}" [=[
+      run: cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated
+        -DSTUB_CLANG_TIDY="$CLANG_TIDY"
+]=] "a run: value goes on past its line, and YAML folds its lines into one")
+two(in_env)
+edit("${in_env}" "${workflow}" "${run_line}" "")
+edit("${in_env}" "${workflow}" "${run_step}" "    - name: clang-tidy\n      env:\n        NOTE: |\n          ${gate_run}\n      run: |\n")
+check_two("a run only in an env: block scalar" "${in_env}" "${lists_only}")
+two_edited(quoted_run "a run: value in quotes" "${configure_line}"
+           "      run: \"cmake --preset \${{ matrix.preset }} -Werror=author -Werror=deprecated -DSTUB_CLANG_TIDY=$CLANG_TIDY\"\n"
+           "a run: value that YAML does not read as plain text")
+two_edited(alias_run "a run: value that is an alias" "${configure_line}" "      run: *configure\n"
+           "a run: value that YAML does not read as plain text")
+
 # ── refused: the legs ────────────────────────────────────────────────────────
 two(leg_missing)
 edit("${leg_missing}" "${workflow}" "${macos_leg}" "")
@@ -525,6 +840,17 @@ two(leg_extra)
 expect_fail("one leg too many" "the matrix has the leg macos-latest:relwithdebinfo-macos-arm64, which LEGS does not name"
             "-DSOURCE_DIR=${leg_extra}" "-DWORKFLOW=${workflow}" -DOPTION_NAME=STUB_CLANG_TIDY -DMAJOR=23
             "-DLEGS=ubuntu-latest:relwithdebinfo-linux-x86_64" "-DCONFIGURE_WITH=${two_with}")
+two_edited(swapped "a runner paired with another leg's preset" [=[
+          - os: ubuntu-latest
+            preset: relwithdebinfo-linux-x86_64
+          - os: macos-latest
+            preset: relwithdebinfo-macos-arm64
+]=] [=[
+          - os: ubuntu-latest
+            preset: relwithdebinfo-macos-arm64
+          - os: macos-latest
+            preset: relwithdebinfo-linux-x86_64
+]=] "the matrix has no leg ubuntu-latest:relwithdebinfo-linux-x86_64, which LEGS names;the matrix has the leg ubuntu-latest:relwithdebinfo-macos-arm64, which LEGS does not name")
 two(leg_twice)
 edit("${leg_twice}" "${workflow}" "${macos_leg}" "${macos_leg}${macos_leg}")
 check_two("a leg twice" "${leg_twice}" "the matrix has the leg macos-latest:relwithdebinfo-macos-arm64 twice")
@@ -562,7 +888,7 @@ edit("${everything}" "${workflow}" " -Werror=deprecated -DSTUB" " -DSTUB")
 edit("${everything}" "${workflow}" "-j \"$cores\"\n" "-j \"$cores\" | tee ctest.log\n")
 edit("${everything}" "${workflow}" "${macos_leg}" "")
 check_two("every problem of a workflow" "${everything}"
-          "LLVM_MAJOR is 22 and MAJOR is 23;sets CLANG_TIDY to 'clang-tidy-$LLVM_MAJOR-wrapper';does not pass -Werror=deprecated;a line that runs the tests holds a |;has no leg macos-latest:relwithdebinfo-macos-arm64")
+          "LLVM_MAJOR is 22 and MAJOR is 23;sets CLANG_TIDY to 'clang-tidy-$LLVM_MAJOR-wrapper';does not pass -Werror=deprecated;${piped_run};has no leg macos-latest:relwithdebinfo-macos-arm64")
 
 # ── refused: the parameters ──────────────────────────────────────────────────
 two(parameters)
