@@ -13,6 +13,7 @@ CMake 4.0 or later.
 | `modules/build_tools_sanitizers.cmake` | `build_tools_get_sanitizer_flags()`: the compile and link options of a sanitizer mode, `asan` or `tsan` |
 | `modules/build_tools_platform.cmake` | `build_tools_guard_tree()`: before `project()`, refuses a build tree whose name or record says another platform than the host's, or that is named for a sanitizer it is not configured for, and records the host's platform in a tree that it accepts |
 | `modules/build_tools_warnings.cmake` | `build_tools_get_warning_flags()`: the warning flags of a project's own targets, with `-Werror` where the project's option is on |
+| `modules/build_tools_clang_tidy.cmake` | `build_tools_get_clang_tidy()` and `build_tools_add_clang_tidy_tests()`: the clang-tidy gate, a test that runs clang-tidy on each of a project's units, and the tests that show that the gate bites |
 | `modules/build_tools_copy.cmake` | stops a configure in which a second copy's module is not the first copy's; every module includes it |
 | `checks/check_copy.cmake` | a project's copy is what its `MANIFEST` says, offline |
 | `checks/check_copy_tag.cmake` | the copy is the tag that its `MANIFEST` names |
@@ -29,9 +30,11 @@ CMake 4.0 or later.
 | `checks/check_tree_name.cmake` | the root guards its build trees before `project()`, at the top level only |
 | `checks/check_warning_flags.cmake` | every compile unit of a project's tree carries its warning flags, none undoes them, and no dependency's carries them; in a parent's tree, neither the parent's unit nor the project's carries any |
 | `checks/check_workflow_options.cmake` | no workflow, nor a local action that one uses, names an option that CI leaves at its default outside a YAML comment; in a run of GitHub Actions, the tree has each such option on |
+| `checks/check_clang_tidy_units.cmake` | the clang-tidy gate's units are the units of the tree's compile database, both ways; the gate registers it as `clang_tidy_units` |
+| `checks/check_clang_tidy_config.cmake` | `.clang-tidy` and `.clangd` are the one configuration of the gate and the editor: the header filter admits every header of the project and the own header's canary, and neither the outside canary nor a dependency's; the root calls the gate after its last `add_subdirectory` |
+| `checks/check_clang_tidy_workflow.cmake` | the clang-tidy workflow runs every test of the gate, with a clang-tidy of the project's LLVM major, on each leg that the project names, and nothing in it lets a run pass that did not |
+| `checks/clang_tidy_canary/` | the canaries' sources, which the gate lays out in a tree |
 | `tools/vendor.cmake` | writes a release's copy into a project |
-
-Still to move here: a clang-tidy gate ([build-tools#5](https://github.com/tomlin256/build-tools/issues/5)).
 
 ## Taking it
 
@@ -155,6 +158,24 @@ leaves `CMAKE_CXX_COMPILER_ID` empty before `project()` enables C++, and for a c
 project includes the module and calls it at the top level only, after `project()`, and gives the list to the targets of
 its own directories with `build_tools_add_target_options(IN ...)`; the module's header has an example.
 
+```
+build_tools_get_clang_tidy(<out> REQUESTED <value> GENERATOR <name> OPTION_NAME <name>)
+build_tools_add_clang_tidy_tests(TOOL <path> MAJOR <n> OWN_HEADER_DIR <dir> [ARGS <arg>...] [EXCLUDE <dir>...]
+                                 [RESERVE <name>...] [ARGS_OUT <var>])
+```
+
+The clang-tidy gate. `build_tools_get_clang_tidy` sets `<out>` to the absolute path of the clang-tidy that `<value>`, the
+project's option, names, or to nothing where `<value>` is empty, the one value that turns the gate off: any other value
+that `if()` reads as false or true, a program that the host does not have, and a generator other than a Makefiles one
+or Ninja stop the configure, naming `<name>`. A project calls it at the top level, before its first fetch.
+`build_tools_add_clang_tidy_tests`, called in the top-level `CMakeLists.txt` after the last `add_subdirectory`, registers a
+test for each unit, `clang_tidy_<path>`, which runs the tool with the root's `.clang-tidy` and the unit's flags from the
+tree's `compile_commands.json`, and six tests of the gate itself: `clang_tidy_units`, which holds the registered units to
+the database's; `clang_tidy_version`, which holds the tool to LLVM `MAJOR`; `clang_tidy_checks`; and three canaries,
+whose defects must be reported in a unit and in a header at the project's own place, and not in a header outside it or in
+a dependency's. A unit is a C++ source of a target, below the root and outside the build tree, every `_deps` and the
+directories of `EXCLUDE`. The module's header has the rest, and an example.
+
 ## The checks
 
 Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what it holds.
@@ -176,14 +197,18 @@ Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what 
 | `check_tree_name.cmake` | `SOURCE_DIR`; `SCRATCH_DIR`: where it configures the root into trees of its own; `GENERATOR`; `RECORD`: the cache entry of the root's guard; `KIND`: the project's own kind of tree, as `debug`; `SANITIZE_OPTION`: optional, as above; `CONFIGURE_ARGS`: optional, what the root needs to configure offline |
 | `check_warning_flags.cmake` | `BINARY_DIR`: the tree; `SOURCE_DIR`: the checkout; `COMPILER_ID`: the tree's `CMAKE_CXX_COMPILER_ID`; `MIN_UNITS`: the fewest compile units. Over the project's own tree, `WARNINGS_AS_ERRORS`: `ON` or `OFF`, the option's value as `if()` reads it (an empty value is refused as not set, build-tools#11), and `DIRECTORIES`: directories relative to `SOURCE_DIR` that each hold one of its units; over a parent's tree, `PARENT_UNIT`: a source file of the parent's own, in place of those two |
 | `check_workflow_options.cmake` | `SOURCE_DIR`: the checkout; `OPTIONS`: the options that no workflow names; `BINARY_DIR`: optional, the tree of the run, whose cache must hold each option, and hold it on where `GITHUB_ACTIONS` is `true`: options on by default |
+| `check_clang_tidy_units.cmake` | `SOURCE_DIR`: the root; `BUILD_DIR`: the tree; `REGISTERED`: the units that have a test; `EXTENSIONS`: the units' extensions; `EXCLUDE`: optional, the directories left out; each path absolute. The gate registers it, as `clang_tidy_units`, with all of them |
+| `check_clang_tidy_config.cmake` | `SOURCE_DIR`; `HEADER_DIRS`: the directories, relative to `SOURCE_DIR`, whose headers the filter must admit; `OWN_HEADER_DIR`: the call's |
+| `check_clang_tidy_workflow.cmake` | `SOURCE_DIR`; `WORKFLOW`: the workflow, relative to `SOURCE_DIR`; `OPTION_NAME`: the option that turns the gate on; `MAJOR`: the call's; `LEGS`: the workflow's legs, each `<runner>:<preset>`; `CONFIGURE_WITH`: optional, what every configure passes besides |
 
 A list is one quoted argument, `"-DFILES=a;b"`.
 
 ## Versions
 
-While designs are moving in, versions are `0.Y.Z`: a `Y` release may change a function's arguments, a check's parameters
-or a message that a project's test matches, and its notes say what a project changes at the pin move. A `Z` release
-changes none of them.
+From 1.0.0, a release that makes a project change a function's arguments, a check's parameters or a message that a
+project's test matches is a major one, `X`, and its notes say what a project changes at the pin move. A `Y` release adds
+what a project may leave out, and a `Z` release changes none of them. Before 1.0.0, while the designs moved in, a `Y`
+release could change any of them.
 
 ## Working on build-tools
 
