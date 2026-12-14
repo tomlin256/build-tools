@@ -1191,7 +1191,7 @@ endif()
 # A target made after the call, and a source inside a generator expression: units that the compile database lists and that the walk
 # of the targets did not register. The target made after the call compiles a .c file as C++ by its LANGUAGE too, which the walk
 # would refuse, and clang_tidy_units names it.
-set(as_cxx_text "the compile database compiles files as C++ by the explicit language option")
+set(as_cxx_text "the compile database compiles files as C++ by an explicit language option")
 set(as_cxx_remedy "the gate takes C++ sources by their extension, so each of them wants one of those")
 set(late_needles "${as_cxx_text}" "${as_cxx_remedy}" "${root}/src/late_as_cxx.c")
 set(genex_needles "")

@@ -49,16 +49,17 @@
 #   - the call, each refusal naming the call's form: an argument that it does not know, TOOL missing or unquoted and empty, MAJOR
 #     missing or not a whole number, OWN_HEADER_DIR missing, empty, absolute, with a dot segment, a separator at an end, a \ or a ;,
 #     EXCLUDE with no directory, an empty one alone or beside another, one with a ;, one outside the root, the root itself, one
-#     that is not there and a file, RESERVE with no name, an empty one alone or beside another, and one that does not begin with
-#     clang_tidy_ or is no more than that, ARGS_OUT with no name, and a TOOL that is not the absolute path of a program, a name that
-#     a file of the working directory has among them; each of those that does not need a tool is refused with TOOL empty. Accepted
-#     with TOOL empty: ARGS with no argument, EXCLUDE of directories that are there, RESERVE, and ARGS_OUT, which it empties. With a
-#     tool: testing that is not enabled, no CXX or only Objective-C's extensions, a root that holds a ;, a copy of build-tools that
-#     has no units check and one that has no outside canary, an Apple target with no sysroot whose xcrun names no SDK, and an
-#     argument of ARGS_OUT that a list cannot hold, in a root that opens a bracket, and from ARGS, ending with \ or closing a
-#     bracket that it does not open. A call in a subdirectory with TOOL empty, and one in a subproject's top level with a tool, are
-#     refused, naming the directory, the second saying to guard the call with if(PROJECT_IS_TOP_LEVEL); the call at the top level
-#     is not;
+#     that is not there and a file, RESERVE with no name, an empty one alone or beside another, one that does not begin with
+#     clang_tidy_ or is no more than that, and one that is the gate's, each of its six tests and a name of its canaries or of its
+#     later fixed tests, each prefix alone and one that holds a ; among them, ARGS_OUT with no name, and a TOOL that is not the
+#     absolute path of a program, a name that a file of the working directory has among them; each of those that does not need a
+#     tool is refused with TOOL empty. Accepted with TOOL empty: ARGS with no argument, EXCLUDE of directories that are there,
+#     RESERVE, of names that only begin like the gate's too, and ARGS_OUT, which it empties. With a tool: testing that is not
+#     enabled, no CXX or only Objective-C's extensions, a root that holds a ;, a copy of build-tools that has no units check and one
+#     that has no outside canary, an Apple target with no sysroot whose xcrun names no SDK, and an argument of ARGS_OUT that a list
+#     cannot hold, in a root that opens a bracket, and from ARGS, ending with \ or closing a bracket that it does not open. A call in
+#     a subdirectory with TOOL empty, and one in a subproject's top level with a tool, are refused, naming the directory, the second
+#     saying to guard the call with if(PROJECT_IS_TOP_LEVEL); the call at the top level is not;
 #   - the header's example, the run of indented lines that ends the module's header: as the root CMakeLists.txt of a project after its
 #     project(), with directories src, tests and tests/canaries and a copy of build-tools in cmake/shared that is SOURCE_DIR's VERSION
 #     and modules, it configures with the gate off, refuses MY_CLANG_TIDY=OFF, naming it, and with a tool gets past the check of the
@@ -715,6 +716,27 @@ foreach(name IN ITEMS mine clang_tidy_ Clang_tidy_mine my_clang_tidy_x)
     refused("call: RESERVE ${name}" "build_tools_add_clang_tidy_tests(${off} RESERVE clang_tidy_ok ${name})" IN "${call_root}"
         SAYS "${at} RESERVE ${name} does not begin with clang_tidy_, as a unit's test does, so no unit could take it" "${form}")
 endforeach()
+# A name of RESERVE that is the gate's: each of its six tests, and the names that it keeps for its canaries and for the fixed tests
+# that its later releases add, each prefix alone among them.
+set(reserve_tail "RESERVE names the clang_tidy_ tests that the project registers itself, under names that are not the gate's: ${form}")
+foreach(name IN ITEMS clang_tidy_units clang_tidy_version clang_tidy_checks clang_tidy_canary_source clang_tidy_canary_own_header
+                      clang_tidy_canary_dependency_header)
+    refused("call: RESERVE ${name}, a test of the gate's" "build_tools_add_clang_tidy_tests(${off} RESERVE clang_tidy_ok ${name})"
+        IN "${call_root}" SAYS "${at} RESERVE ${name} is the gate's, which the gate registers for itself: ${reserve_tail}")
+endforeach()
+foreach(name IN ITEMS clang_tidy_canary_ clang_tidy_canary_mine)
+    refused("call: RESERVE ${name}, a name of the gate's canaries"
+        "build_tools_add_clang_tidy_tests(${off} RESERVE ${name} clang_tidy_ok)" IN "${call_root}"
+        SAYS "${at} RESERVE ${name} is the gate's, and the gate keeps the names that begin with clang_tidy_canary_ for its canaries: ${reserve_tail}")
+endforeach()
+foreach(name IN ITEMS clang_tidy_gate_ clang_tidy_gate_mine)
+    refused("call: RESERVE ${name}, a name of the gate's later fixed tests"
+        "build_tools_add_clang_tidy_tests(${off} RESERVE clang_tidy_ok ${name})" IN "${call_root}"
+        SAYS "${at} RESERVE ${name} is the gate's, and the gate keeps the names that begin with clang_tidy_gate_ for the fixed tests that its later releases add: ${reserve_tail}")
+endforeach()
+refused("call: RESERVE of a name of the gate's that holds a ;, named as it was passed"
+    "build_tools_add_clang_tidy_tests(${off} RESERVE clang_tidy_ok \"clang_tidy_gate_a;b\")" IN "${call_root}"
+    SAYS "${at} RESERVE clang_tidy_gate_a;b is the gate's, and the gate keeps the names that begin with clang_tidy_gate_" "${form}")
 refused("call: ARGS_OUT with no name" "build_tools_add_clang_tidy_tests(${off} ARGS_OUT)" IN "${call_root}"
     SAYS "${at} ARGS_OUT has no value; the call is ${form}")
 refused("call: an empty ARGS_OUT" "build_tools_add_clang_tidy_tests(${off} ARGS_OUT \"\")" IN "${call_root}"
@@ -734,6 +756,9 @@ remove_not_a_program()
 # and CXX are not enabled: the gate off asks for neither.
 accepted("call: TOOL empty, with ARGS of no argument, EXCLUDE of directories that are there and RESERVE"
     "build_tools_add_clang_tidy_tests(${off} ARGS \${EMPTY} EXCLUDE tests/fixtures \"${call_root}/tests/more/\" RESERVE clang_tidy_mine clang_tidy_other)"
+    IN "${call_root}")
+accepted("call: TOOL empty, with RESERVE of names that only begin like the gate's"
+    "build_tools_add_clang_tidy_tests(${off} RESERVE clang_tidy_canary clang_tidy_gate clang_tidy_gates_x clang_tidy_units_x clang_tidy_checks2)"
     IN "${call_root}")
 # A function sees its caller's variables: a caller's variable of the name that holds the values of RESERVE adds none to them.
 accepted("call: TOOL empty, with RESERVE, where the caller has a variable of the name that holds its values"

@@ -23,8 +23,9 @@
 # a unit's place that CMake compiles as C++ by its LANGUAGE, and whose extension is not a unit's, is refused, naming the file. The
 # configure stops at one where the walk of the targets reads that LANGUAGE; a source of Objective-C's extensions, whose LANGUAGE
 # reads CXX too where CMake derives it, and a source that the walk cannot read, fail clang_tidy_units, where the compile database's
-# command holds the explicit language option, the -x c++ that CMake writes only where a source's LANGUAGE is set. A unit's test is
-# clang_tidy_<path>, the unit's path below the root without its last extension and with / as _: src/net/auth.cpp is
+# entry compiles them as C++ by an explicit language option: the -x c++ that CMake writes for GCC and Clang only where a source's
+# LANGUAGE is set, or the /TP or -TP that it writes for MSVC and clang-cl in the command of each source that it compiles as C++. A
+# unit's test is clang_tidy_<path>, the unit's path below the root without its last extension and with / as _: src/net/auth.cpp is
 # clang_tidy_src_net_auth, so that two directories may hold files of one name. Two units of one name, and a unit named as one of the
 # six tests below, as any name that begins with clang_tidy_canary_, or with clang_tidy_gate_, which the gate keeps for the fixed
 # tests that its later releases add, or as a test that the call reserves for the project's own, stop the configure and name the
@@ -55,8 +56,8 @@
 #                        leaves directories out, -DEXCLUDE=<dir>;..., each path absolute: the registered units are the units of the
 #                        tree's compile database, both ways. A target made after the call, and a source inside a generator
 #                        expression, which the walk of the targets cannot read, are built and not checked, and this test names them,
-#                        as it names a file in a unit's place that the database compiles as C++ by -x c++ and whose extension is no
-#                        unit's.
+#                        as it names a file in a unit's place that the database compiles as C++ by an explicit language option and
+#                        whose extension is no unit's.
 #   clang_tidy_version   <tool> --version prints LLVM version <MAJOR>., so that the hosts that run the gate cannot drift apart unseen.
 #   clang_tidy_checks    <tool> --config-file=<root>/.clang-tidy --list-checks lists bugprone-use-after-move,
 #                        cppcoreguidelines-pro-type-member-init and performance-unnecessary-value-param, which it prints in that
@@ -126,7 +127,8 @@
 #     EXCLUDE         directories whose units are left out, such as fixtures whose defects are deliberate: each relative to the
 #                     root, or absolute, and each a directory below the root that exists.
 #     RESERVE         the names of the clang_tidy_ tests that the project registers itself, such as one that runs the tool with
-#                     ARGS_OUT, each beginning with clang_tidy_: no unit's test may take one of them.
+#                     ARGS_OUT, each beginning with clang_tidy_ and none of them the gate's, one of the six tests above or a name
+#                     that begins with clang_tidy_canary_ or clang_tidy_gate_: no unit's test may take one of them.
 #     ARGS_OUT        a variable that gets a unit's arguments, as a list, for a test of the project's own that runs the tool as a
 #                     unit's test does; it gets an empty list where TOOL is empty. An argument that a list cannot hold, one whose [
 #                     and ] are not as many or that ends with \, as --config-file=<root>/.clang-tidy is in a root with a [ and no ],
@@ -162,6 +164,24 @@ include("${CMAKE_CURRENT_LIST_DIR}/build_tools_copy.cmake")
 function(_build_tools_clang_tidy_fixed_tests out)
     set(${out} clang_tidy_units clang_tidy_version clang_tidy_checks clang_tidy_canary_source clang_tidy_canary_own_header
                clang_tidy_canary_dependency_header PARENT_SCOPE)
+endfunction()
+
+# _build_tools_clang_tidy_owned(<out> <name>)
+#
+# Sets <out> to why the test name <name> is the gate's, or to empty where it is not: one of the six tests that the gate registers,
+# or a name that begins with clang_tidy_canary_, which the gate keeps for its canaries, or with clang_tidy_gate_, which it keeps for
+# the fixed tests that its later releases add. No unit's test and no name of RESERVE may be the gate's.
+function(_build_tools_clang_tidy_owned out name)
+    _build_tools_clang_tidy_fixed_tests(fixed)
+    set(why "")
+    if(name IN_LIST fixed)
+        set(why "which the gate registers for itself")
+    elseif(name MATCHES "^clang_tidy_canary_")
+        set(why "and the gate keeps the names that begin with clang_tidy_canary_ for its canaries")
+    elseif(name MATCHES "^clang_tidy_gate_")
+        set(why "and the gate keeps the names that begin with clang_tidy_gate_ for the fixed tests that its later releases add")
+    endif()
+    set(${out} "${why}" PARENT_SCOPE)
 endfunction()
 
 # _build_tools_clang_tidy_encode(<out> <text> [ITEMS]) and _build_tools_clang_tidy_decode(<out> <text>)
@@ -432,20 +452,13 @@ function(_build_tools_clang_tidy_select units_out problem_out root build candida
         return()
     endif()
 
-    _build_tools_clang_tidy_fixed_tests(fixed)
     set(names "")
     set(owners "")
     foreach(unit IN LISTS selected)
         _build_tools_clang_tidy_test_name(name "${base}" "${unit}")
         cmake_path(GET unit PARENT_PATH parent)
-        set(taken "")
-        if(name IN_LIST fixed)
-            set(taken "which the gate registers for itself")
-        elseif(name MATCHES "^clang_tidy_canary_")
-            set(taken "and the gate keeps the names that begin with clang_tidy_canary_ for its canaries")
-        elseif(name MATCHES "^clang_tidy_gate_")
-            set(taken "and the gate keeps the names that begin with clang_tidy_gate_ for the fixed tests that its later releases add")
-        elseif(name IN_LIST reserved)
+        _build_tools_clang_tidy_owned(taken "${name}")
+        if(taken STREQUAL "" AND name IN_LIST reserved)
             set(taken "which the project registers for itself, as RESERVE says")
         endif()
         if(NOT taken STREQUAL "")
@@ -500,7 +513,7 @@ endfunction()
 # naming it and the way out, and then <out> is empty: the gate takes C++ sources by their extension, and EXCLUDE cannot leave out a
 # source at the root itself. A source of Objective-C's extensions is not refused here, since its LANGUAGE reads CXX where CMake
 # derives it, in a project that enables CXX and no Objective-C, as it does where the project sets it, and only the compile database
-# tells the two apart: clang_tidy_units holds it, by the -x c++ that CMake writes in its command where its LANGUAGE is set, as it
+# tells the two apart: clang_tidy_units holds it, by the -x c++ that CMake writes in its entry where its LANGUAGE is set, as it
 # holds a source compiled as C++ that this walk cannot see. An item of INTERFACE_SOURCES is read in the directory of the target that
 # lists it, and CMake compiles it with the properties of the directory of each target that links it: where the two directories set
 # them apart, this walk can skip a file that is compiled, or keep one that is not, which clang_tidy_units names, or refuse a file by
@@ -777,10 +790,15 @@ function(build_tools_add_clang_tidy_tests)
             message(FATAL_ERROR "${prefix} RESERVE holds an empty name, which no test has: ${call}")
         endif()
         foreach(name IN LISTS names)
+            _build_tools_clang_tidy_decode(shown "${name}")
             if(NOT name MATCHES "^clang_tidy_.")
-                _build_tools_clang_tidy_decode(shown "${name}")
                 message(FATAL_ERROR "${prefix} RESERVE ${shown} does not begin with clang_tidy_, as a unit's test does, so no unit "
                                     "could take it: RESERVE names the clang_tidy_ tests that the project registers itself: ${call}")
+            endif()
+            _build_tools_clang_tidy_owned(taken "${name}")
+            if(NOT taken STREQUAL "")
+                message(FATAL_ERROR "${prefix} RESERVE ${shown} is the gate's, ${taken}: RESERVE names the clang_tidy_ tests that "
+                                    "the project registers itself, under names that are not the gate's: ${call}")
             endif()
             list(APPEND reserved "${name}")
         endforeach()
