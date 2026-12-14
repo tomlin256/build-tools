@@ -24,6 +24,14 @@
 #     the root, one below the tree and one below a _deps, each of which the database lists, as no units of the gate; and a
 #     registered unit below a directory of EXCLUDE, which the database lists with a dot segment, as no unit of the gate; and a
 #     registered .cc file, which the database lists, as no unit where EXTENSIONS holds cpp alone;
+#   - refuses files in a unit's place whose commands compile them as C++ by the explicit language option, with extensions that are
+#     not units', naming each once with the remedy and no other file: an Objective-C++ file by -x c++, a C file by -xc++, in two
+#     spellings of its path, one by --language=c++, an Objective-C file by --language c++, and C files whose commands hold a word
+#     that ends in a backslash, and an include directory that opens or closes a bracket, before the option; beside an
+#     Objective-C++ file compiled with no option. It accepts, beside two units, one of them compiled by -x c++: Objective-C and
+#     Objective-C++ files compiled with no option; C files whose option names c, whose last option names c, whose option is inside
+#     a quoted word, and whose option names c++-header; C files compiled as C++ outside the root, below the tree, below a _deps
+#     and below a directory of EXCLUDE; and C files whose entries have no command, and a command that is an array that holds -xc++;
 #   - refuses as the gate's rule does: an empty database, with a unit registered and with none, and a directory of EXCLUDE that is
 #     not below the root;
 #   - refuses, naming the database and, for an entry, its index, and comparing nothing: no database, with the remedy; text that is
@@ -38,8 +46,8 @@
 #     directory that opens a bracket, as many as there are; units below directories that open and close a bracket, beside a file
 #     whose name ends in a backslash, with a directory of EXCLUDE that opens a bracket; and a checkout whose path opens a bracket.
 #     It refuses a unit whose path holds a ;, which no REGISTERED can carry, naming it whole; and in that checkout, each kind of
-#     difference, one of them below a directory that closes a bracket and one a header whose name holds a backslash, items of
-#     REGISTERED and a refusal of the rule, each path shown as it is;
+#     difference, one of them below a directory that closes a bracket and one a header whose name holds a backslash, a file
+#     compiled as C++ by the option, items of REGISTERED and a refusal of the rule, each path shown as it is;
 #   - a copy of build-tools that holds the check and every module but the gate's is refused, naming the module, and not with CMake's
 #     own error.
 #
@@ -96,6 +104,41 @@ function(database name)
     endif()
     file(WRITE "${dir}/compile_commands.json" "[\n${body}\n]")
     set(${name} "${dir}" PARENT_SCOPE)
+endfunction()
+
+# commands(<name> [<file> <command>]...): writes the build tree <root>/build/<name> as database() does, with an entry for each
+# <file> whose command is the <command> after it, each read as it was passed. A <command> of NONE gives the entry no command, and
+# one that starts with [ is written as it is, a JSON array.
+function(commands name)
+    set(dir "${root}/build/${name}")
+    file(MAKE_DIRECTORY "${dir}")
+    json(directory "${dir}")
+    set(body "")
+    set(separator "")
+    math(EXPR last "${ARGC} - 1")
+    foreach(i RANGE 1 ${last} 2)
+        math(EXPR j "${i} + 1")
+        json(quoted "${ARGV${i}}")
+        set(command "${ARGV${j}}")
+        if(command STREQUAL "NONE")
+            set(member "")
+        elseif(command MATCHES "^\\[")
+            set(member "  \"command\": ${command},\n")
+        else()
+            json(command "${command}")
+            set(member "  \"command\": ${command},\n")
+        endif()
+        string(APPEND body "${separator}{\n  \"directory\": ${directory},\n${member}  \"file\": ${quoted},\n"
+                           "  \"output\": \"CMakeFiles/unit.dir/unit.o\"\n}")
+        set(separator ",\n")
+    endforeach()
+    file(WRITE "${dir}/compile_commands.json" "[\n${body}\n]")
+    set(${name} "${dir}" PARENT_SCOPE)
+endfunction()
+
+# compiles(<out> <options> <file>): sets <out> to the command that compiles <file> with <options>, as CMake writes it.
+function(compiles out options file)
+    set(${out} "/usr/bin/c++ -O1 -g ${options} -o CMakeFiles/unit.dir/unit.o -c \"${file}\"" PARENT_SCOPE)
 endfunction()
 
 # run_case(<label> <want> <needles> [<argument>...]): runs the check with each <argument> passed whole, a list among them, and
@@ -172,7 +215,7 @@ string(CONCAT unlisted_causes "a source of a target whose EXPORT_COMPILE_COMMAND
                               "CMAKE_EXPORT_COMPILE_COMMANDS is set: set the variable ON before the first target of the root "
                               "CMakeLists.txt; a source of a unity build, whose database lists the batches that it compiles in "
                               "place of their sources: configure the tree with CMAKE_UNITY_BUILD off; or a source that no target "
-                              "compiles?")
+                              "compiles, as an item of the INTERFACE_SOURCES of a target that no target links is?")
 string(CONCAT no_database_remedy "Set CMAKE_EXPORT_COMPILE_COMMANDS ON before the first target of the root CMakeLists.txt: the "
                                  "variable sets each target's EXPORT_COMPILE_COMMANDS when the target is made, and a tree none of "
                                  "whose targets has it on is given no database.")
@@ -253,6 +296,53 @@ database(cc "${unit_a}" "${root}/tests/unit_d.cc")
 run_case("a registered .cc file, which the database lists, is named as no unit where EXTENSIONS holds cpp alone" FAIL
          "${left_out_text};or with an extension that is not one of EXTENSIONS;${root}/tests/unit_d.cc;!${unit_a};!${unregistered_text};!${unlisted_text}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${cc}" "-DREGISTERED=${unit_a};${root}/tests/unit_d.cc" "-DEXTENSIONS=cpp")
+
+# ── files compiled as C++ by the explicit language option ────────────────────
+# CMake writes -x c++ in the command of a source whose LANGUAGE is CXX. Beside the two units: files that it compiles as C++ and are
+# no units, each of them where the rule leaves it out or with an option that names no c++, and a unit compiled by -x c++.
+set(plain "${root}/src/plain")
+compiles(unit_a_as_cxx "-x c++" "${unit_a}")
+compiles(unit_a_command "" "${unit_a}")
+compiles(unit_b_command "" "${unit_b}")
+compiles(plain_mm "" "${plain}.mm")
+compiles(plain_m "" "${plain}.m")
+compiles(as_c "-x c" "${root}/src/as_c.c")
+compiles(last_c "-x c++ -DLATER -x c" "${root}/src/last_c.c")
+compiles(quoted_option "\"-DNOTE= -x c++ \"" "${root}/src/quoted.c")
+compiles(header_option "-x c++-header" "${root}/src/header.c")
+compiles(outside "-x c++" /elsewhere/outside.c)
+compiles(in_tree "-x c++" "${root}/build/not_as_cxx/gen/g.c")
+compiles(in_deps "-x c++" "${root}/build/other/_deps/dep-src/d.c")
+compiles(in_canaries "-x c++" "${canaries}/c.c")
+json(array_file "${root}/src/array.c")
+commands(not_as_cxx "${unit_a}" "${unit_a_as_cxx}" "${unit_b}" "${unit_b_command}" "${plain}.mm" "${plain_mm}"
+         "${plain}.m" "${plain_m}" "${root}/src/as_c.c" "${as_c}" "${root}/src/last_c.c" "${last_c}"
+         "${root}/src/quoted.c" "${quoted_option}" "${root}/src/header.c" "${header_option}" /elsewhere/outside.c "${outside}"
+         "${root}/build/not_as_cxx/gen/g.c" "${in_tree}" "${root}/build/other/_deps/dep-src/d.c" "${in_deps}"
+         "${canaries}/c.c" "${in_canaries}" "${root}/src/no_command.c" NONE
+         "${root}/src/array.c" "[\"/usr/bin/c++\", \"-c\", ${array_file}, \"-xc++\"]")
+run_case("files that are not compiled as C++, or not in a unit's place, beside a unit compiled by -x c++" PASS "${two}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${not_as_cxx}" "-DREGISTERED=${unit_a};${unit_b}" "-DEXCLUDE=${canaries}")
+# Each spelling of the option, a file in two spellings of its path, a word that ends in a backslash before the option, and include
+# directories that open and close a bracket before it; beside an Objective-C++ file that is compiled with no option.
+set(as_cxx_text "the compile database compiles files as C++ by the explicit language option")
+set(as_cxx_remedy "the gate takes C++ sources by their extension, so each of them wants one of those")
+list(JOIN extensions ", ." shown_extensions)
+compiles(spaced "-x c++" "${root}/src/spaced.mm")
+compiles(joined "-xc++" "${root}/src/joined.c")
+compiles(joined_again "-xc++" "${root}/src/./joined.c")
+compiles(equals "--language=c++" "${root}/src/equals.c")
+compiles(separate "--language c++" "${root}/src/separate.m")
+compiles(backslash [[-DX=a\\ -x c++]] "${root}/src/backslash.c")
+compiles(opening_include "\"-I${root}/include[1\" -x c++" "${root}/src/opening.c")
+compiles(closing_include "\"-I${root}/include]1\" -x c++" "${root}/src/closing.c")
+commands(as_cxx "${unit_a}" "${unit_a_command}" "${unit_b}" "${unit_b_command}" "${plain}.mm" "${plain_mm}"
+         "${root}/src/spaced.mm" "${spaced}" "${root}/src/joined.c" "${joined}" "${root}/src/./joined.c" "${joined_again}"
+         "${root}/src/equals.c" "${equals}" "${root}/src/separate.m" "${separate}" "${root}/src/backslash.c" "${backslash}"
+         "${root}/src/opening.c" "${opening_include}" "${root}/src/closing.c" "${closing_include}")
+run_case("files in a unit's place compiled as C++ by each spelling of the option are each named once, with the remedy" FAIL
+         "${as_cxx_text};${as_cxx_remedy};none of .${shown_extensions};${root}/src/spaced.mm;${root}/src/joined.c;${root}/src/equals.c;${root}/src/separate.m;${root}/src/backslash.c;${root}/src/opening.c;${root}/src/closing.c;!${plain}.mm;!${root}/src/./joined.c;!${root}/src/joined.c ${root}/src/joined.c;!${unit_a};!${unregistered_text};!${unlisted_text};!${left_out_text}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${as_cxx}" "-DREGISTERED=${unit_a};${unit_b}")
 
 # ── refuses as the gate's rule does ──────────────────────────────────────────
 database(empty)
@@ -384,6 +474,14 @@ run_case("in a checkout whose path opens a bracket, each kind of difference name
 run_case("in a checkout whose path opens a bracket, items of REGISTERED are named as they are" FAIL
          "REGISTERED item 1, 'tests/x[2.cpp', is not an absolute path;REGISTERED items 0 and 2 both name ${bracket_a};${not_compared}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${bracket_root}" "-DREGISTERED=${bracket_a};tests/x[2.cpp;${root}/tests/./unit_a.cpp")
+compiles(bracket_a_command "" "${bracket_a}")
+compiles(bracket_b_command "" "${bracket_b}")
+compiles(bracket_as_cxx_command "-x c++" "${root}/src/as_cxx.c")
+commands(bracket_as_cxx "${bracket_a}" "${bracket_a_command}" "${bracket_b}" "${bracket_b_command}"
+         "${root}/src/as_cxx.c" "${bracket_as_cxx_command}")
+run_case("in a checkout whose path opens a bracket, a file compiled as C++ by the option is named as it is" FAIL
+         "${as_cxx_text};${root}/src/as_cxx.c;!${unregistered_text};!${unlisted_text};!${left_out_text}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${bracket_as_cxx}" "-DREGISTERED=${bracket_a};${bracket_b}")
 run_case("in a checkout whose path opens a bracket, a refusal of the rule names its paths as they are" FAIL
          "EXCLUDE '${scratch}/elsewhere[2' is not a directory below the root ${root}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${bracket_root}" "-DREGISTERED=${bracket_a};${bracket_b}" "-DEXCLUDE=${scratch}/elsewhere[2")
