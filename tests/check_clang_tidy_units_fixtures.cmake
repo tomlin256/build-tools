@@ -166,7 +166,7 @@ set(unlisted_text "units were registered that the compile database does not list
 set(left_out_text "files were registered that the compile database lists and that are no units of the gate")
 # What a refusal of a difference says of its causes, and of how to end each.
 string(CONCAT unregistered_causes "a source of a target made, or given to a target by target_sources, after "
-                                  "build_tools_clang_tidy_add_tests in the root CMakeLists.txt, or a source inside a generator "
+                                  "build_tools_add_clang_tidy_tests in the root CMakeLists.txt, or a source inside a generator "
                                   "expression?")
 string(CONCAT unlisted_causes "a source of a target whose EXPORT_COMPILE_COMMANDS is off, as it is on a target made before "
                               "CMAKE_EXPORT_COMPILE_COMMANDS is set: set the variable ON before the first target of the root "
