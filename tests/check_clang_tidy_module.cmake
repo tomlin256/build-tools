@@ -11,7 +11,8 @@
 # child cmake -P that includes SOURCE_DIR's module, as a project does. A refusal's output is read with each run of white space as one
 # space, since CMake wraps a long message. Such a script is the top level of the call that it makes, its working directory the root;
 # a call below the top level, and the header's example, are stub roots with no language, configured with GENERATOR and the strict
-# flags. None of it needs clang-tidy, a compiler or a network.
+# flags. The file that is not a program is made in a new directory under the host's temporary directory (TMPDIR, else /tmp), and
+# removed at the end. None of it needs clang-tidy, a compiler or a network.
 #
 # What it holds:
 #
@@ -205,9 +206,25 @@ foreach(value IN ITEMS OFF Off off FALSE false NO N n 0 IGNORE NOTFOUND CLANG_TI
              "Leave ${option} empty for no clang_tidy_ tests")
 endforeach()
 # A value that names no program: a command that no host has, true values that name none, a directory, and a file that is not a
-# program.
-set(not_a_program "${scratch}/not_a_program")
+# program. The file is made in a new directory under the host's temporary directory, the host's own filesystem: a container's bind
+# mount of a host's files can answer that any file there may be executed (Docker Desktop's does), though running one is refused.
+if(DEFINED ENV{TMPDIR} AND IS_DIRECTORY "$ENV{TMPDIR}")
+    set(temp_root "$ENV{TMPDIR}")
+else()
+    set(temp_root /tmp)
+endif()
+string(REGEX REPLACE "(.)/+\$" "\\1" temp_root "${temp_root}")
+set(temp_dir "${temp_root}/build_tools_clang_tidy_module-${suffix}")
+file(MAKE_DIRECTORY "${temp_dir}")
+file(REAL_PATH "${temp_dir}" temp_dir)
+set(not_a_program "${temp_dir}/not_a_program")
 file(WRITE "${not_a_program}" "#!/bin/sh\nexit 0\n")
+if(IS_EXECUTABLE "${not_a_program}")
+    file(REMOVE_RECURSE "${temp_dir}")
+    message(FATAL_ERROR "test_clang_tidy_module: ${not_a_program}, which has no execute permission, reads as a program: its "
+                        "filesystem answers that any file may be executed, so the cases of a file that is not a program "
+                        "cannot be held there; set TMPDIR to a directory of the host's own filesystem")
+endif()
 foreach(value IN ITEMS no-such-clang-tidy-of-build-tools ON 1 "${scratch}" "${not_a_program}")
     refused("tool: ${value}"
         "build_tools_clang_tidy_tool(tool REQUESTED \"${value}\" GENERATOR \"Unix Makefiles\" OPTION_NAME ${option})"
@@ -638,6 +655,7 @@ else()
     endif()
 endif()
 
+file(REMOVE_RECURSE "${temp_dir}")
 get_property(cases GLOBAL PROPERTY CASES)
 get_property(failures GLOBAL PROPERTY FAILURES)
 if(NOT failures STREQUAL "")
