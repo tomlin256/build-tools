@@ -196,8 +196,8 @@ ctest --preset debug-macos-arm64
 A tree is `build/<preset>`, and the root's guard refuses one whose name claims another platform than the host's.
 Nothing is compiled: the tests are `cmake -P` scripts that configure stub projects, and build-tools' own root in
 `test_tree_name`. They need CMake 4.4 or later, and git. They need a C++ compiler too, GCC or Clang: the configure finds
-it, `test_target_options` and `test_warnings` configure stub projects with it, `test_tree_name` configures the root
-with it, and `test_standard_guard` preprocesses headers with it.
+it, `test_target_options`, `test_warnings` and `test_clang_tidy_wiring` configure stub projects with it, `test_tree_name`
+configures the root with it, and `test_standard_guard` preprocesses headers with it.
 The design is [plan shared-build-tooling](docs/plans/shared-build-tooling.md),
 [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
