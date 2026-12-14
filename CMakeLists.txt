@@ -31,6 +31,12 @@ build_tools_get_clang_tidy(_build_tools_clang_tidy REQUESTED "${BUILD_TOOLS_CLAN
                            OPTION_NAME BUILD_TOOLS_CLANG_TIDY)
 
 include(CTest)
+# clang_tidy_gate is one of the tests, so a tool with BUILD_TESTING off names a gate that never runs, and is refused.
+# test_clang_tidy_option holds it.
+if(NOT "${_build_tools_clang_tidy}" STREQUAL "" AND NOT BUILD_TESTING)
+    message(FATAL_ERROR "BUILD_TOOLS_CLANG_TIDY names a clang-tidy, ${BUILD_TOOLS_CLANG_TIDY}, for clang_tidy_gate, which is one of "
+                        "the tests, and BUILD_TESTING is off: turn BUILD_TESTING on, or leave BUILD_TOOLS_CLANG_TIDY empty")
+endif()
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
