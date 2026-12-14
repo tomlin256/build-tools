@@ -239,6 +239,17 @@ add_test(NAME test_clang_tidy_units_fixtures
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/clang_tidy_units_fixtures
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_units_fixtures.cmake)
 
+# modules/build_tools_clang_tidy.cmake given a tool, sh, which nothing runs: in a stub project with a target of every kind and a copy
+# of build-tools that it configures with this tree's generator and compiler, the tests that the call registers, their commands and
+# properties, the canaries that it lays out, and clang_tidy_units run over the stub's trees. None of it needs clang-tidy.
+add_test(NAME test_clang_tidy_wiring
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/clang_tidy_wiring
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -DCXX=${CMAKE_CXX_COMPILER}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_wiring.cmake)
+
 # checks/check_workflow_options.cmake, over checkouts and trees that the test writes: workflows, local actions and caches of its
 # own, each run with GITHUB_ACTIONS set or unset as the case takes it.
 add_test(NAME test_workflow_options_fixtures
