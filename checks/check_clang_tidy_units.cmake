@@ -23,10 +23,19 @@
 #     build_tools_add_clang_tidy_tests in the root CMakeLists.txt, or a source inside a generator expression, which the walk of the
 #     targets cannot read, so that a unit that is built is not checked;
 #   - a registered unit that the database does not list: a source of a target whose EXPORT_COMPILE_COMMANDS is off, as it is on a
-#     target made before CMAKE_EXPORT_COMPILE_COMMANDS is set, a source of a unity build, or a source that no target compiles,
-#     whose flags clang-tidy would guess;
+#     target made before CMAKE_EXPORT_COMPILE_COMMANDS is set, a source of a unity build, or a source that no target compiles, as
+#     an item of the INTERFACE_SOURCES of a target that no target links is, whose flags clang-tidy would guess;
 #   - a registered file that the database lists and that is no unit by the rule: one outside SOURCE_DIR, below BUILD_DIR, a _deps
 #     or a directory of EXCLUDE, or one whose extension is not one of EXTENSIONS.
+#
+# A file in a unit's place by the rule that the tree compiles as C++, and whose extension is not one of EXTENSIONS, fails too, each
+# named: one whose entry's command compiles it so by the explicit language option of GCC and Clang, its last -x or --language naming
+# c++, as -x c++, -xc++, --language=c++ or --language c++ each give it, with the command split into words as the host's shell splits
+# it. CMake writes that option only where a source's LANGUAGE is set. The gate takes C++ sources by their extension, so no test
+# checks such a file, and it wants one of EXTENSIONS. The walk of the targets stops the configure at such a source where it can read
+# its LANGUAGE, and this check holds the rest: a source of Objective-C's extensions, whose LANGUAGE reads CXX where CMake derives it
+# as well as where the project sets it, and a source that the walk cannot see. An entry whose command is not a string is read as
+# one without the option.
 #
 # What it reads must be a database as CMake writes one. Anything else is refused before any unit is compared, naming the database
 # and, for an entry, its index, counted from 0: a file that is not there; text that is not JSON, with the parser's reason; a top
@@ -73,6 +82,31 @@ function(decode out text)
     string(REPLACE "<semicolon>" ";" text "${text}")
     string(REPLACE "<backslash>" "\\" text "${text}")
     set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
+# command_language(<out> <command>): sets <out> to the language that the last -x or --language of <command>, a compile command,
+# names, as GCC and Clang read their explicit language option, or to empty where it holds none. The command is split into words as
+# the host's shell splits it, so that the option inside a quoted word, or in a path that CMake quotes, is no option. Before the split
+# each \\, which the shell reads as one \ of a word, is written as a word, so that no word ends with a \, which would join it to the
+# next in the list of words, and so are each [ and ], which would join the words after it; the split writes each ; of a word as \;.
+function(command_language out command)
+    string(REPLACE "\\\\" "<backslash>" command "${command}")
+    string(REPLACE "[" "<lbracket>" command "${command}")
+    string(REPLACE "]" "<rbracket>" command "${command}")
+    separate_arguments(words NATIVE_COMMAND "${command}")
+    set(language "")
+    set(takes_value FALSE)
+    foreach(word IN LISTS words)
+        if(takes_value)
+            set(language "${word}")
+            set(takes_value FALSE)
+        elseif(word STREQUAL "-x" OR word STREQUAL "--language")
+            set(takes_value TRUE)
+        elseif(word MATCHES "^(-x|--language=)(.*)$")
+            set(language "${CMAKE_MATCH_2}")
+        endif()
+    endforeach()
+    set(${out} "${language}" PARENT_SCOPE)
 endfunction()
 
 set(problems "")
@@ -149,9 +183,11 @@ if(NOT type STREQUAL "ARRAY")
     message(FATAL_ERROR "${database} is not a compile database: its top level is ${type}, and a database is an array of entries")
 endif()
 
-# The file of each entry, as the entry gives it, encoded. CMake writes each as an absolute path.
+# The file of each entry, as the entry gives it, encoded. CMake writes each as an absolute path. And in as_cxx, each file whose
+# extension is not one of EXTENSIONS and whose command names c++ by the explicit language option.
 string(JSON count LENGTH "${json}")
 set(files "")
+set(as_cxx "")
 set(unread "")
 if(count GREATER 0)
     math(EXPR last "${count} - 1")
@@ -171,6 +207,17 @@ if(count GREATER 0)
         else()
             encode(file "${file}")
             list(APPEND files "${file}")
+            _build_tools_clang_tidy_extension(extension "${file}")
+            if(NOT extension IN_LIST EXTENSIONS)
+                string(JSON command_type ERROR_VARIABLE command_problem TYPE "${json}" ${i} command)
+                if(command_problem STREQUAL "NOTFOUND" AND command_type STREQUAL "STRING")
+                    string(JSON command GET "${json}" ${i} command)
+                    command_language(language "${command}")
+                    if(language STREQUAL "c++")
+                        list(APPEND as_cxx "${file}")
+                    endif()
+                endif()
+            endif()
         endif()
     endforeach()
 endif()
@@ -179,9 +226,10 @@ if(NOT unread STREQUAL "")
 endif()
 
 # ── the units ────────────────────────────────────────────────────────────────
-# The encoding adds no separator or dot and takes none away, it writes different names differently, and the names and extensions
-# that the rule looks for hold no character that it writes: so the rule gives the units that it would give for the paths
-# themselves, each encoded.
+# The encoding adds no separator or dot and takes none away, and the names and extensions that the rule looks for hold none of the
+# four characters that it writes as words: so the rule places and takes each encoded path as it would the path itself. It is
+# not one to one: a path that holds one of the four, a ; say, and a path that holds the text of its word there, <semicolon>, are
+# written alike, so two such paths are one file here.
 encode(root "${SOURCE_DIR}")
 encode(tree "${BUILD_DIR}")
 encode(exclude "${EXCLUDE}" ITEMS)
@@ -190,6 +238,20 @@ if(NOT "${problem}" STREQUAL "")
     decode(problem "${problem}")
     message(FATAL_ERROR "the clang-tidy gate cannot list the units of ${database}: ${problem}")
 endif()
+
+# The files of as_cxx in a unit's place, by the rule's own test of a place: each once, sorted.
+_build_tools_clang_tidy_trimmed(base "${root}")
+_build_tools_clang_tidy_trimmed(build_base "${tree}")
+_build_tools_clang_tidy_exclude(excluded problem "${root}" "${exclude}")
+set(compiled_as_cxx "")
+foreach(file IN LISTS as_cxx)
+    cmake_path(NORMAL_PATH file)
+    _build_tools_clang_tidy_placed(placed "${file}" "${base}" "${build_base}" "${excluded}")
+    if(placed AND NOT file IN_LIST compiled_as_cxx)
+        list(APPEND compiled_as_cxx "${file}")
+    endif()
+endforeach()
+list(SORT compiled_as_cxx)
 
 # Each file of the database as the file that it names, as the rule reads the units.
 set(listed "")
@@ -226,6 +288,14 @@ if(NOT unchecked STREQUAL "")
                            "source of a target made, or given to a target by target_sources, after build_tools_add_clang_tidy_tests "
                            "in the root CMakeLists.txt, or a source inside a generator expression?):\n    ${shown}")
 endif()
+if(NOT compiled_as_cxx STREQUAL "")
+    list(JOIN compiled_as_cxx "\n    " shown)
+    decode(shown "${shown}")
+    list(JOIN EXTENSIONS ", ." kinds)
+    string(APPEND failures "\n  the compile database compiles files as C++ by the explicit language option, the -x c++ that CMake "
+                           "writes where a source's LANGUAGE is CXX, and their extensions are none of .${kinds}, so no test checks "
+                           "them: the gate takes C++ sources by their extension, so each of them wants one of those:\n    ${shown}")
+endif()
 if(NOT unbuilt STREQUAL "")
     list(JOIN unbuilt "\n    " shown)
     decode(shown "${shown}")
@@ -234,7 +304,7 @@ if(NOT unbuilt STREQUAL "")
                            "CMAKE_EXPORT_COMPILE_COMMANDS is set: set the variable ON before the first target of the root "
                            "CMakeLists.txt; a source of a unity build, whose database lists the batches that it compiles in place "
                            "of their sources: configure the tree with CMAKE_UNITY_BUILD off; or a source that no target "
-                           "compiles?):\n    ${shown}")
+                           "compiles, as an item of the INTERFACE_SOURCES of a target that no target links is?):\n    ${shown}")
 endif()
 if(NOT left_out STREQUAL "")
     list(JOIN left_out "\n    " shown)

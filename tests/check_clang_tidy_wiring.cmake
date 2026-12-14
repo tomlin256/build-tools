@@ -24,14 +24,17 @@
 #     so with testing not enabled;
 #   - the gate on, a test for each unit, clang_tidy_<path>, and the gate's six, and no other test. The units are a source of each
 #     kind of target that is built (an executable, and a static, a shared, a module and an object library), a .cc, a .c++ and a .CPP
-#     file, a dotted name, a source of two targets, which is one unit, and sources one and two directories down. No unit is: a header
-#     listed with a source; a source generated into the tree, named absolute, and one named relative; a source that configure_file
-#     makes in the tree; two sources generated into the tree beside a file of their name in the source directory, the output of a
-#     custom command and a file marked GENERATED; a .cpp file whose HEADER_FILE_ONLY is set, at the root and one directory down; a .c
-#     file, which no enabled language compiles; Objective-C's .mm and .m files; the sources that only a custom target or an interface
-#     library lists; a source of a root's target below a _deps of the root and one outside the root; the sources of the dependencies
-#     that add_subdirectory makes in the tree's _deps, in another directory of the tree, in a _deps of the checkout and outside it;
-#     and the units below the two directories of EXCLUDE;
+#     file, a dotted name, a source of two targets, which is one unit, sources one and two directories down, the item of an interface
+#     library's INTERFACE_SOURCES that an executable links, and a source that a custom command of the root generates into a source
+#     directory one down, whose target names it relative and which the configure does not make. No unit is: a header listed with a
+#     source; a source generated into the tree, named absolute, and one named relative; a source that configure_file makes in the
+#     tree; two sources generated into the tree beside a file of their name in the source directory, the output of a custom command
+#     and a file marked GENERATED; a .cpp file whose HEADER_FILE_ONLY is set, at the root and one directory down; a .c file, which no
+#     enabled language compiles; Objective-C's .mm and .m files; the sources that only a custom target or an interface library lists;
+#     an item of INTERFACE_SOURCES named relative, of an interface library that no target links; a source of a root's target below a
+#     _deps of the root and one outside the root; the sources of the dependencies that add_subdirectory makes in the tree's _deps, in
+#     another directory of the tree, in a _deps of the checkout and outside it, the last with a .c file whose LANGUAGE is CXX; and the
+#     units below the two directories of EXCLUDE, beside a .c file whose LANGUAGE is CXX;
 #   - each unit's command: the tool, -p and the tree, --quiet, the root's .clang-tidy, the gate's two arguments, the SDK as
 #     --extra-arg-before where the target is Apple's and its sysroot empty, the items of STUB_CLANG_TIDY_ARGS, each whole, and the
 #     unit. The fixed tests' commands: clang_tidy_units runs the copy's check with the root, the tree, the units, the extensions of
@@ -62,16 +65,19 @@
 #   - with STUB_EXCLUDE off, the units below the two directories are units, and clang_tidy_units is given no EXCLUDE and passes;
 #   - testing enabled by include(CTest) registers as enable_testing() does; with the gate on, testing not enabled, and include(CTest)
 #     with BUILD_TESTING off, are refused, saying how to enable it, with the call's form;
-#   - refused, naming the file, the way out and the call's form: a .c file whose LANGUAGE is CXX, a unit at the root whose test would
-#     be clang_tidy_version, and a unit whose test the call reserves;
+#   - refused, naming the file, the way out and the call's form: a .c file whose LANGUAGE is CXX one directory down, whose way out
+#     may be EXCLUDE; one at the root, whose way out is to move it below the root; a unit at the root whose test would be
+#     clang_tidy_version; and a unit whose test the call reserves;
 #   - on an Apple host, a tree whose CMAKE_OSX_SYSROOT names the SDK gives no unit an SDK of the gate's, since its compile commands
 #     name one, and gives the canaries -isysroot and the SDK, since they read no compile database;
-#   - a target made after the call, and a source inside a generator expression, which the walk of the targets cannot read, an
-#     absolute path below the root with a unit's extension, which no file has: in a tree of its own each, the units are the same and
-#     clang_tidy_units fails, naming the file;
+#   - a target made after the call, which compiles a .c file whose LANGUAGE is CXX too, and a source inside a generator expression,
+#     which the walk of the targets cannot read, an absolute path below the root with a unit's extension, which no file has: in a tree
+#     of its own each, the units are the same and clang_tidy_units fails, naming the file, and the .c file as compiled as C++ with the
+#     remedy; and a .mm file whose LANGUAGE is CXX: the stub configures, the units are the same, and clang_tidy_units fails, naming it;
 #   - a root whose path opens a bracket, with ARGS_OUT off: the tests are the units' and the gate's, a unit's command, clang_tidy_units'
-#     command and a canary's are as they are below any root, the canaries are laid out, and clang_tidy_units passes; with ARGS_OUT, the
-#     call is refused, naming the root's .clang-tidy, which an item of a list cannot hold.
+#     command and a canary's are as they are below any root, the canaries are laid out, and clang_tidy_units passes; a .c file at the
+#     root whose LANGUAGE is CXX is refused with the root's way out; with ARGS_OUT, the call is refused, naming the root's
+#     .clang-tidy, which an item of a list cannot hold.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of build-tools and must fail here.
 
@@ -134,25 +140,41 @@ function(write_stub)
     foreach(source IN ITEMS src/exe.cpp src/stat.cpp src/stat.hpp src/shared.cpp src/mod.cpp src/obj.cpp src/cc_unit.cc
                             src/dotted.name.cpp src/plus.c++ src/upper.CPP src/twice.cpp src/optional.cpp src/listed.cpp
                             src/interface.cpp src/late.cpp src/genex.cpp src/header_only.cpp src/plain.c src/objc.mm src/objc_plain.m
-                            src/c_as_cxx.c src/configured.cpp.in shadowed.cpp marked.cpp version.cc stub/own.cpp
-                            sub/deep.cpp sub/header_only.cpp sub/nested/inner.cpp _deps/dep-src/dep.cpp
+                            src/part.cpp src/loose.cpp src/bridge.mm src/late_as_cxx.c root_as_cxx.c
+                            src/configured.cpp.in shadowed.cpp marked.cpp version.cc stub/own.cpp
+                            sub/deep.cpp sub/header_only.cpp sub/c_as_cxx.c sub/nested/inner.cpp _deps/dep-src/dep.cpp
                             third_party/_deps/named-src/named.cpp tests/canaries/bad.cpp tests/fixtures/defect.cpp
-                            tests/fixtures/deeper/worse.cpp)
+                            tests/fixtures/deeper/worse.cpp tests/fixtures/as_cxx.c)
         string(MAKE_C_IDENTIFIER "${source}" function)
         file(WRITE "${root}/${source}" "int ${function}() { return 0; }\n")
     endforeach()
     file(WRITE "${outside}/other.cpp" "int other() { return 0; }\n")
     file(WRITE "${outside}/dependency/elsewhere.cpp" "int elsewhere() { return 0; }\n")
-    file(WRITE "${outside}/dependency/CMakeLists.txt" "add_library(stub_elsewhere STATIC elsewhere.cpp)\n")
+    file(WRITE "${outside}/dependency/as_cxx.c" "int as_cxx() { return 0; }\n")
+    file(WRITE "${outside}/dependency/CMakeLists.txt" [=[
+set_source_files_properties(as_cxx.c PROPERTIES LANGUAGE CXX)
+add_library(stub_elsewhere STATIC elsewhere.cpp as_cxx.c)
+]=])
+    # sub/into_src.cpp is not written: a custom command of the root generates it.
     file(WRITE "${root}/sub/CMakeLists.txt" [=[
 set_source_files_properties(header_only.cpp PROPERTIES HEADER_FILE_ONLY ON)
 add_library(stub_deep STATIC deep.cpp header_only.cpp)
+add_library(stub_into_src OBJECT into_src.cpp)
+if(STUB_C_AS_CXX)
+    set_source_files_properties(c_as_cxx.c PROPERTIES LANGUAGE CXX)
+    add_library(stub_c_as_cxx OBJECT c_as_cxx.c)
+endif()
 add_subdirectory(nested)
 ]=])
     file(WRITE "${root}/sub/nested/CMakeLists.txt" "add_library(stub_inner STATIC inner.cpp)\n")
     file(WRITE "${root}/third_party/_deps/named-src/CMakeLists.txt" "add_library(stub_named STATIC named.cpp)\n")
     file(WRITE "${root}/tests/canaries/CMakeLists.txt" "add_library(stub_canaries OBJECT bad.cpp)\n")
-    file(WRITE "${root}/tests/fixtures/CMakeLists.txt" "add_library(stub_fixtures OBJECT defect.cpp deeper/worse.cpp)\n")
+    file(WRITE "${root}/tests/fixtures/CMakeLists.txt" [=[
+if(STUB_EXCLUDE)
+    set_source_files_properties(as_cxx.c PROPERTIES LANGUAGE CXX)
+endif()
+add_library(stub_fixtures OBJECT defect.cpp deeper/worse.cpp as_cxx.c)
+]=])
     file(COPY "${SOURCE_DIR}/VERSION" "${SOURCE_DIR}/modules" "${SOURCE_DIR}/checks" DESTINATION "${root}/cmake/shared")
 
     set(OUTSIDE "${outside}")
@@ -175,7 +197,9 @@ option(STUB_EXCLUDE "Leave the units of tests/canaries and tests/fixtures out" O
 option(STUB_ARGS_OUT "Ask the call for a unit's arguments" ON)
 option(STUB_LATE "Make a target after the call" OFF)
 option(STUB_GENEX "Make a target whose source is inside a generator expression" OFF)
-option(STUB_C_AS_CXX "Make a target of a .c file whose LANGUAGE is CXX" OFF)
+option(STUB_C_AS_CXX "Make a target of a .c file one directory down whose LANGUAGE is CXX" OFF)
+option(STUB_ROOT_C_AS_CXX "Make a target of a .c file at the root whose LANGUAGE is CXX" OFF)
+option(STUB_MM_AS_CXX "Make a target of a .mm file whose LANGUAGE is CXX" OFF)
 option(STUB_ROOT_UNIT "Make a target of version.cc at the root" OFF)
 option(STUB_RESERVED "Make a target of stub/own.cpp, whose test the call reserves" OFF)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/shared/modules/build_tools_clang_tidy.cmake")
@@ -196,11 +220,20 @@ add_executable(stub_twice_b src/twice.cpp)
 if(STUB_OPTIONAL)
     add_executable(stub_optional src/optional.cpp)
 endif()
+# The item of an interface library's INTERFACE_SOURCES, which the executable that links it compiles; and a source that a custom
+# command of the root generates into sub's source directory, which sub's target names relative and CMake takes there, though the
+# configure does not make it.
+add_library(stub_part INTERFACE)
+target_sources(stub_part INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src/part.cpp")
+target_link_libraries(stub_exe PRIVATE stub_part)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/sub/into_src.cpp"
+                   COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_CURRENT_SOURCE_DIR}/sub/into_src.cpp")
 add_subdirectory(sub)
 
 # No units: sources generated into the tree, named absolute and relative, one that configure_file makes there, and two beside a file of
 # their name in the source directory, which CMake does not compile, the output of a custom command and a file marked GENERATED;
-# sources that nothing compiles; a source below a _deps of the root and one outside it.
+# sources that nothing compiles, an interface library's own and an item of INTERFACE_SOURCES named relative, which CMake refuses on
+# a target that a target links, of one that none links; a source below a _deps of the root and one outside it.
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/generated/gen.cpp"
                    COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_BINARY_DIR}/generated/gen.cpp")
 add_library(stub_generated OBJECT "${CMAKE_BINARY_DIR}/generated/gen.cpp")
@@ -215,14 +248,21 @@ set_source_files_properties(marked.cpp PROPERTIES GENERATED ON)
 add_library(stub_marked OBJECT marked.cpp)
 add_custom_target(stub_listing SOURCES src/listed.cpp)
 add_library(stub_interface INTERFACE src/interface.cpp)
+add_library(stub_loose INTERFACE)
+set_property(TARGET stub_loose PROPERTY INTERFACE_SOURCES src/loose.cpp)
 add_library(stub_root_deps OBJECT _deps/dep-src/dep.cpp)
 add_library(stub_outside OBJECT "@OUTSIDE@/other.cpp")
 
-# What the call refuses, where an option asks for it: a .c file compiled as C++, a unit at the root whose test would be one of the
-# gate's, and a unit whose test the call reserves.
-if(STUB_C_AS_CXX)
-    set_source_files_properties(src/c_as_cxx.c PROPERTIES LANGUAGE CXX)
-    add_library(stub_c_as_cxx OBJECT src/c_as_cxx.c)
+# What the call refuses, where an option asks for it: a .c file compiled as C++, one directory down by STUB_C_AS_CXX and at the
+# root, a unit at the root whose test would be one of the gate's, and a unit whose test the call reserves. And what clang_tidy_units
+# refuses: a .mm file compiled as C++ by its LANGUAGE, which the walk cannot tell from one that CMake compiles so by its extension.
+if(STUB_ROOT_C_AS_CXX)
+    set_source_files_properties(root_as_cxx.c PROPERTIES LANGUAGE CXX)
+    add_library(stub_root_as_cxx OBJECT root_as_cxx.c)
+endif()
+if(STUB_MM_AS_CXX)
+    set_source_files_properties(src/bridge.mm PROPERTIES LANGUAGE CXX)
+    add_library(stub_bridge OBJECT src/bridge.mm)
 endif()
 if(STUB_ROOT_UNIT)
     add_library(stub_root_unit OBJECT version.cc)
@@ -232,7 +272,7 @@ if(STUB_RESERVED)
 endif()
 
 # Dependencies: one made the way FetchContent makes one, in the tree's _deps; one in another directory of the tree; one in a _deps of
-# the checkout, outside the tree; and one outside the checkout.
+# the checkout, outside the tree; and one outside the checkout, which compiles a .c file as C++ by its LANGUAGE.
 file(WRITE "${CMAKE_BINARY_DIR}/_deps/fetched-src/fetched.cpp" "int fetched() { return 0; }\n")
 file(WRITE "${CMAKE_BINARY_DIR}/_deps/fetched-src/CMakeLists.txt" "add_library(stub_fetched STATIC fetched.cpp)\n")
 add_subdirectory("${CMAKE_BINARY_DIR}/_deps/fetched-src" "${CMAKE_BINARY_DIR}/_deps/fetched-build")
@@ -242,7 +282,7 @@ add_subdirectory("${CMAKE_BINARY_DIR}/vendored/made-src" "${CMAKE_BINARY_DIR}/ve
 add_subdirectory(third_party/_deps/named-src)
 add_subdirectory("@OUTSIDE@/dependency" elsewhere)
 
-# The directories that the call leaves out, where STUB_EXCLUDE is on.
+# The directories that the call leaves out, where STUB_EXCLUDE is on; tests/fixtures then compiles a .c file as C++ by its LANGUAGE.
 add_subdirectory(tests/canaries)
 add_subdirectory(tests/fixtures)
 set(stub_exclude "")
@@ -264,7 +304,8 @@ build_tools_add_clang_tidy_tests(TOOL "${stub_clang_tidy}" MAJOR 21 OWN_HEADER_D
                                  ${stub_exclude} RESERVE clang_tidy_stub_own ${stub_args_out})
 file(WRITE "${CMAKE_BINARY_DIR}/args_out.txt" "${stub_clang_tidy_args}")
 if(STUB_LATE)
-    add_executable(stub_late src/late.cpp)
+    set_source_files_properties(src/late_as_cxx.c PROPERTIES LANGUAGE CXX)
+    add_executable(stub_late src/late.cpp src/late_as_cxx.c)
 endif()
 ]=])
 endfunction()
@@ -279,12 +320,14 @@ set(unit_table
     src/mod.cpp:clang_tidy_src_mod
     src/obj.cpp:clang_tidy_src_obj
     src/optional.cpp:clang_tidy_src_optional
+    src/part.cpp:clang_tidy_src_part
     src/plus.c++:clang_tidy_src_plus
     src/shared.cpp:clang_tidy_src_shared
     src/stat.cpp:clang_tidy_src_stat
     src/twice.cpp:clang_tidy_src_twice
     src/upper.CPP:clang_tidy_src_upper
     sub/deep.cpp:clang_tidy_sub_deep
+    sub/into_src.cpp:clang_tidy_sub_into_src
     sub/nested/inner.cpp:clang_tidy_sub_nested_inner
     tests/canaries/bad.cpp:clang_tidy_tests_canaries_bad
     tests/fixtures/deeper/worse.cpp:clang_tidy_tests_fixtures_deeper_worse
@@ -1114,12 +1157,18 @@ endif()
 # ── what the call refuses ────────────────────────────────────────────────────
 # One tree, configured with each option that asks for a refusal and the others off.
 set(tree "${root}/build/refused")
-set(variants -DSTUB_C_AS_CXX=OFF -DSTUB_ROOT_UNIT=OFF -DSTUB_RESERVED=OFF)
-string(CONCAT c_as_cxx "${root}/src/c_as_cxx.c, a source of the target stub_c_as_cxx, is compiled as C++, since its LANGUAGE is "
+set(variants -DSTUB_C_AS_CXX=OFF -DSTUB_ROOT_C_AS_CXX=OFF -DSTUB_ROOT_UNIT=OFF -DSTUB_RESERVED=OFF)
+string(CONCAT c_as_cxx "${root}/sub/c_as_cxx.c, a source of the target stub_c_as_cxx, is compiled as C++, since its LANGUAGE is "
                        "CXX, and its extension is none of .C, .c++, .cc, .cpp, .cxx")
-expect_refused("a .c file whose LANGUAGE is CXX" "${tree}"
+expect_refused("a .c file one directory down whose LANGUAGE is CXX" "${tree}"
     "${c_as_cxx};give it one of those extensions, or leave its directory out with EXCLUDE;${form}"
     -DSTUB_CLANG_TIDY=sh ${variants} -DSTUB_C_AS_CXX=ON)
+string(CONCAT root_as_cxx "${root}/root_as_cxx.c, a source of the target stub_root_as_cxx, is compiled as C++, since its LANGUAGE "
+                          "is CXX, and its extension is none of .C, .c++, .cc, .cpp, .cxx")
+string(CONCAT root_as_cxx_remedy "give it one of those extensions, or move it into a directory below the root that EXCLUDE leaves "
+                                 "out, since EXCLUDE cannot leave out the root")
+expect_refused("a .c file at the root whose LANGUAGE is CXX" "${tree}" "${root_as_cxx};${root_as_cxx_remedy};${form}"
+    ${variants} -DSTUB_ROOT_C_AS_CXX=ON)
 string(CONCAT root_unit "the clang-tidy gate cannot list its units: ${root}/version.cc would be the test clang_tidy_version, which "
                         "the gate registers for itself: move or rename the file, since EXCLUDE cannot leave out the root")
 expect_refused("a unit at the root named as a test of the gate's" "${tree}" "${root_unit};${form}" ${variants} -DSTUB_ROOT_UNIT=ON)
@@ -1140,7 +1189,12 @@ endif()
 
 # ── what clang_tidy_units is for ─────────────────────────────────────────────
 # A target made after the call, and a source inside a generator expression: units that the compile database lists and that the walk
-# of the targets did not register.
+# of the targets did not register. The target made after the call compiles a .c file as C++ by its LANGUAGE too, which the walk
+# would refuse, and clang_tidy_units names it.
+set(as_cxx_text "the compile database compiles files as C++ by the explicit language option")
+set(as_cxx_remedy "the gate takes C++ sources by their extension, so each of them wants one of those")
+set(late_needles "${as_cxx_text}" "${as_cxx_remedy}" "${root}/src/late_as_cxx.c")
+set(genex_needles "")
 foreach(variant IN ITEMS late genex)
     string(TOUPPER "${variant}" option)
     set(tree "${root}/build/${variant}")
@@ -1153,9 +1207,22 @@ foreach(variant IN ITEMS late genex)
     if(NOT tests STREQUAL "")
         expect_listing("STUB_${option}: the units are those of the targets that the walk reads" "${tests}" "${paths}" "${names}")
         expect_units_test("STUB_${option}: clang_tidy_units names the unit that is built and not checked" "${tree}" FAIL
-                          "the compile database lists units that were not registered" "${root}/src/${variant}.cpp")
+                          "the compile database lists units that were not registered" "${root}/src/${variant}.cpp"
+                          ${${variant}_needles})
     endif()
 endforeach()
+# A .mm file whose LANGUAGE is CXX: the stub configures, no test checks the file, and clang_tidy_units names it.
+set(tree "${root}/build/mm_as_cxx")
+expect_configured("STUB_MM_AS_CXX" "${tree}" -DSTUB_CLANG_TIDY=sh -DSTUB_MM_AS_CXX=ON)
+if(r_ok)
+    units_of(paths names ${stub_units})
+    listing(tests "STUB_MM_AS_CXX" "${tree}")
+    if(NOT tests STREQUAL "")
+        expect_listing("STUB_MM_AS_CXX: the units are the stub's" "${tests}" "${paths}" "${names}")
+        expect_units_test("STUB_MM_AS_CXX: clang_tidy_units names the file compiled as C++" "${tree}" FAIL
+                          "${as_cxx_text}" "${as_cxx_remedy}" "${root}/src/bridge.mm")
+    endif()
+endif()
 
 # ── a root that opens a bracket ──────────────────────────────────────────────
 # Every path of this stub opens a bracket that no ] closes, so no list of this test holds one: each is an argument of its own.
@@ -1217,6 +1284,10 @@ if(r_ok)
         expect_units_test("${label}: clang_tidy_units" "${tree}" PASS)
     endif()
 endif()
+# The needle that holds the root, which opens a bracket, is the last, so that the list of needles splits before it.
+expect_refused("${label}: a .c file at the root whose LANGUAGE is CXX" "${root}/build/brackets_root_as_cxx"
+    "${root_as_cxx_remedy};${root}/root_as_cxx.c, a source of the target stub_root_as_cxx"
+    -DSTUB_CLANG_TIDY=sh -DSTUB_ARGS_OUT=OFF -DSTUB_ROOT_C_AS_CXX=ON)
 expect_refused("${label}, with ARGS_OUT" "${root}/build/brackets_args_out"
     "ARGS_OUT cannot hold the argument '--config-file=${root}/.clang-tidy' as an item of a list: it holds 1 [ and 0 ]"
     -DSTUB_CLANG_TIDY=sh)

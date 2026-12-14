@@ -43,8 +43,9 @@
 #     the _deps directories, a path's spelling, the order, two directories with files of one name, the excluded directories, each
 #     relative, absolute or spelt with dot segments; paths that hold a [, a ], a \ or a ;, encoded, each one item; and each problem:
 #     no root, no build tree or no extensions, an excluded directory that is not below the root, no unit, which names the
-#     extensions and the causes, a unit named as each of the gate's six tests, as a canary or as a reserved test, and two units of
-#     one name, each naming the files and the way out, which for a unit at the root is to move or rename it;
+#     extensions and the causes, a unit named as each of the gate's six tests, as a canary, as a later fixed test of the gate or as
+#     a reserved test, and two units of one name, each naming the files and the way out, which for a unit at the root is to move or
+#     rename it;
 #   - the call, each refusal naming the call's form: an argument that it does not know, TOOL missing or unquoted and empty, MAJOR
 #     missing or not a whole number, OWN_HEADER_DIR missing, empty, absolute, with a dot segment, a separator at an end, a \ or a ;,
 #     EXCLUDE with no directory, an empty one alone or beside another, one with a ;, one outside the root, the root itself, one
@@ -615,8 +616,14 @@ expect_problem("a unit named as a canary" /r /r/build "/r/src/a.cpp;/r/canary/ot
     "/r/canary/other.cpp would be the test clang_tidy_canary_other, and the gate keeps the names that begin with clang_tidy_canary_ for its canaries: rename the file, or leave its directory out with EXCLUDE")
 expect_problem("a unit at the root named as a canary" /r /r/build "/r/canary_x.cpp" ""
     "/r/canary_x.cpp would be the test clang_tidy_canary_x, and the gate keeps the names" "move or rename the file")
-expect_units("names that only begin like the gate's are units" /r /r/build "/r/units/a.cpp;/r/canaries/other.cpp;/r/canary.cpp" ""
-    "/r/canaries/other.cpp;/r/canary.cpp;/r/units/a.cpp")
+# A unit whose test would begin as the gate's later fixed tests do, below the root and at it.
+expect_problem("a unit named as a later fixed test of the gate" /r /r/build "/r/src/a.cpp;/r/gate/other.cpp" ""
+    "/r/gate/other.cpp would be the test clang_tidy_gate_other, and the gate keeps the names that begin with clang_tidy_gate_ for the fixed tests that its later releases add: rename the file, or leave its directory out with EXCLUDE")
+expect_problem("a unit at the root named as a later fixed test of the gate" /r /r/build "/r/src/a.cpp;/r/gate_x.cpp" ""
+    "/r/gate_x.cpp would be the test clang_tidy_gate_x, and the gate keeps the names that begin with clang_tidy_gate_" "move or rename the file")
+expect_units("names that only begin like the gate's are units" /r /r/build
+    "/r/units/a.cpp;/r/canaries/other.cpp;/r/canary.cpp;/r/gates/b.cpp;/r/gate.cpp" ""
+    "/r/canaries/other.cpp;/r/canary.cpp;/r/gate.cpp;/r/gates/b.cpp;/r/units/a.cpp")
 # A unit whose test the project reserves, below the root and at it, and one whose name only begins like a reserved one.
 set(select_reserved "clang_tidy_tests_own;clang_tidy_mine")
 expect_problem("a unit named as a reserved test" /r /r/build "/r/src/a.cpp;/r/tests/own.cpp" ""

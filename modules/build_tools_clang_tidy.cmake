@@ -8,20 +8,27 @@
 # configuration, a Makefiles generator or Ninja. Xcode and Visual Studio write no database, and Ninja Multi-Config writes the entries
 # of each configuration.
 #
-# A unit is a source of an executable, or of a static, shared, module or object library, that the tree makes, whose extension is one
-# of the tree's CMAKE_CXX_SOURCE_FILE_EXTENSIONS less Objective-C's m, mm and M, matched with case as CMake matches it, and whose
-# HEADER_FILE_ONLY is not set: below the project's root and outside the build tree, outside every directory called _deps on the way
-# from the root, which is where a dependency's sources sit wherever its build tree is, and outside each directory that the call
-# leaves out. A source named relative is the one in its target's source directory where that file exists and the source is not
-# GENERATED, and the one in its target's binary directory otherwise, as CMake reads it, so a source generated into the tree is no
-# unit. A header is no unit: clang-tidy reaches it through the units that include it, and the header filter of .clang-tidy says which
-# headers are the project's. A source in a unit's place that CMake compiles as C++ by its LANGUAGE, and whose extension is not a
-# unit's, stops the configure and names the file: the compile database names it by its extension, so neither its test nor
-# clang_tidy_units would see it. A unit's test is clang_tidy_<path>, the unit's path below the root without its last extension and
-# with / as _: src/net/auth.cpp is clang_tidy_src_net_auth, so that two directories may hold files of one name. Two units of one
-# name, and a unit named as one of the six tests below, as any name that begins with clang_tidy_canary_, or as a test that the call
-# reserves for the project's own, stop the configure and name the files, where CMake would stop at the second test of a name and
-# name no file.
+# A unit is a source that a target of the tree compiles, a source of an executable or of a static, shared, module or object library,
+# or an item of the INTERFACE_SOURCES of such a target or of an interface library, which the targets that link it compile, whose
+# extension is one of the tree's CMAKE_CXX_SOURCE_FILE_EXTENSIONS less Objective-C's m, mm and M, matched with case as CMake matches
+# it, and whose HEADER_FILE_ONLY is not set: below the project's root and outside the build tree, outside every directory called
+# _deps on the way from the root, which is where a dependency's sources sit wherever its build tree is, and outside each directory
+# that the call leaves out. A source named relative is the file in its target's source directory where that path is GENERATED or
+# exists, else the one in its binary directory; but one in a unit's place in the source directory gives way to the binary
+# directory's where that path is GENERATED. So a source generated into the tree is no unit, and one that a custom command generates
+# into the source directory is. In a unit's place, that is the file that CMake compiles, but where a custom command of another
+# directory generates a file into the binary directory beside one of its name in the source directory: CMake compiles the source
+# directory's, and clang_tidy_units names it. A header is no unit: clang-tidy reaches it through the units that include it, and the
+# header filter of .clang-tidy says which headers are the project's. The gate takes C++ sources by their extension, so a source in
+# a unit's place that CMake compiles as C++ by its LANGUAGE, and whose extension is not a unit's, is refused, naming the file. The
+# configure stops at one where the walk of the targets reads that LANGUAGE; a source of Objective-C's extensions, whose LANGUAGE
+# reads CXX too where CMake derives it, and a source that the walk cannot read, fail clang_tidy_units, where the compile database's
+# command holds the explicit language option, the -x c++ that CMake writes only where a source's LANGUAGE is set. A unit's test is
+# clang_tidy_<path>, the unit's path below the root without its last extension and with / as _: src/net/auth.cpp is
+# clang_tidy_src_net_auth, so that two directories may hold files of one name. Two units of one name, and a unit named as one of the
+# six tests below, as any name that begins with clang_tidy_canary_, or with clang_tidy_gate_, which the gate keeps for the fixed
+# tests that its later releases add, or as a test that the call reserves for the project's own, stop the configure and name the
+# files, where CMake would stop at the second test of a name and name no file.
 #
 # Each unit's test runs
 #
@@ -47,7 +54,9 @@
 #                        -DREGISTERED=<unit>;..., -DEXTENSIONS=<extension>;..., the extensions of the units, and, where the call
 #                        leaves directories out, -DEXCLUDE=<dir>;..., each path absolute: the registered units are the units of the
 #                        tree's compile database, both ways. A target made after the call, and a source inside a generator
-#                        expression, which the walk of the targets cannot read, are built and not checked, and this test names them.
+#                        expression, which the walk of the targets cannot read, are built and not checked, and this test names them,
+#                        as it names a file in a unit's place that the database compiles as C++ by -x c++ and whose extension is no
+#                        unit's.
 #   clang_tidy_version   <tool> --version prints LLVM version <MAJOR>., so that the hosts that run the gate cannot drift apart unseen.
 #   clang_tidy_checks    <tool> --config-file=<root>/.clang-tidy --list-checks lists bugprone-use-after-move,
 #                        cppcoreguidelines-pro-type-member-init and performance-unnecessary-value-param, which it prints in that
@@ -371,9 +380,9 @@ endfunction()
 # Sets <problem-out> to empty, or to why the gate cannot use the answer, and then <units-out> is empty: a root, a build tree or a list
 # of extensions that is empty, since a missing value is never guessed; an item of <exclude> that is not below <root>; no unit at all,
 # since a gate over no file passes on nothing; a unit whose test would be one of the six of the gate, would begin with
-# clang_tidy_canary_, or would be one of <reserved>; and two units whose tests would have one name, as a_b/c.cpp and a/b_c.cpp would,
-# or a.cpp and a.cc. The last three name the files, and the way out: a unit at the root itself is moved or renamed, since EXCLUDE
-# cannot leave out the root.
+# clang_tidy_canary_ or clang_tidy_gate_, or would be one of <reserved>; and two units whose tests would have one name, as a_b/c.cpp
+# and a/b_c.cpp would, or a.cpp and a.cc. The last three name the files, and the way out: a unit at the root itself is moved or
+# renamed, since EXCLUDE cannot leave out the root.
 function(_build_tools_clang_tidy_select units_out problem_out root build candidates exclude extensions reserved)
     set(${units_out} "" PARENT_SCOPE)
     set(${problem_out} "" PARENT_SCOPE)
@@ -434,6 +443,8 @@ function(_build_tools_clang_tidy_select units_out problem_out root build candida
             set(taken "which the gate registers for itself")
         elseif(name MATCHES "^clang_tidy_canary_")
             set(taken "and the gate keeps the names that begin with clang_tidy_canary_ for its canaries")
+        elseif(name MATCHES "^clang_tidy_gate_")
+            set(taken "and the gate keeps the names that begin with clang_tidy_gate_ for the fixed tests that its later releases add")
         elseif(name IN_LIST reserved)
             set(taken "which the project registers for itself, as RESERVE says")
         endif()
@@ -469,20 +480,33 @@ endfunction()
 
 # _build_tools_clang_tidy_walk(<out> <problem-out> <root> <build> <excluded> <extensions>)
 #
-# Sets <out> to the sources of the executable and of the static, shared, module and object library targets made in <root>, the top
-# level, and in every directory below it, the dependencies' among them, each as an absolute, normalised path, once for each target
-# that lists it; which of them are units is the selection's to say. A source named relative is the file in its target's source
-# directory where that exists, and the one in its target's binary directory otherwise, a source made into the tree by
-# configure_file say. Other targets are skipped, since nothing compiles a custom target's or an interface library's sources, and so is
-# a source that holds a generator expression, which has no value before generation: it is in the compile database and not here, and
-# clang_tidy_units names it.
+# Sets <out> to the sources that the targets made in <root>, the top level, and in every directory below it, the dependencies' among
+# them, compile, each as an absolute, normalised path, as often as the targets list it; which of them are units is the selection's
+# to say. Those are the sources of each executable and static, shared, module and object library, and the items of the
+# INTERFACE_SOURCES of each of those and of each interface library, which the targets that link it compile: CMake refuses a relative
+# one there, so a relative one is skipped. A custom target's sources and an interface library's own are skipped, since nothing
+# compiles them, and so is a source that holds a generator expression, which has no value before generation: it is in the compile
+# database and not here, and clang_tidy_units names it. A source named relative is the file in its target's source directory where
+# that path is GENERATED, the output of a custom command of another directory say, or exists, else the one in its binary directory,
+# a source made into the tree by configure_file say; but one in a unit's place in the source directory gives way to the binary
+# directory's where that path is GENERATED, the output of a custom command of the target's directory say. In a unit's place, that
+# is the file that CMake compiles, but where a custom command of another directory generates the binary directory's file: GENERATED
+# is read for a path, and CMake takes the binary directory's file before the source directory's only where the source itself is
+# GENERATED, so it compiles the source directory's file, which clang_tidy_units then names.
 #
 # A source in a unit's place, as _build_tools_clang_tidy_placed says for <root>, <build> and <excluded>, is read further, by its
-# properties in its target's directory, each read at the path that CMake gives the source, since a read at another path would fix a
-# relative source there: one whose HEADER_FILE_ONLY is set is skipped, since nothing compiles it; a relative one that is GENERATED in
-# its target's binary directory is that file, though a file of its name is in the source directory; and one whose extension is not an
-# item of <extensions>, nor one of Objective-C's m, mm and M, and whose LANGUAGE is CXX, sets <problem-out>, naming it, and then <out>
-# is empty. <root>, <build>, each item of <excluded> and <out>, and the paths of <problem-out> are encoded. It reads the properties of
+# properties in its target's directory: one whose HEADER_FILE_ONLY is set is skipped, since nothing compiles it; and one whose
+# extension is not an item of <extensions>, nor one of Objective-C's m, mm and M, and whose LANGUAGE is CXX, sets <problem-out>,
+# naming it and the way out, and then <out> is empty: the gate takes C++ sources by their extension, and EXCLUDE cannot leave out a
+# source at the root itself. A source of Objective-C's extensions is not refused here, since its LANGUAGE reads CXX where CMake
+# derives it, in a project that enables CXX and no Objective-C, as it does where the project sets it, and only the compile database
+# tells the two apart: clang_tidy_units holds it, by the -x c++ that CMake writes in its command where its LANGUAGE is set, as it
+# holds a source compiled as C++ that this walk cannot see. An item of INTERFACE_SOURCES is read in the directory of the target that
+# lists it, and CMake compiles it with the properties of the directory of each target that links it: where the two directories set
+# them apart, this walk can skip a file that is compiled, or keep one that is not, which clang_tidy_units names, or refuse a file by
+# a LANGUAGE that the targets that compile it do not give it. A read of a source's property, but of GENERATED, fixes a relative
+# source that CMake has not yet placed to the directory of the path where it is read, so each is made at the path that CMake takes.
+# <root>, <build>, each item of <excluded> and <out>, and the paths of <problem-out> are encoded. It reads the properties of
 # directories, targets and sources, so it needs a configure.
 function(_build_tools_clang_tidy_walk out problem_out root build excluded extensions)
     set(${out} "" PARENT_SCOPE)
@@ -497,17 +521,24 @@ function(_build_tools_clang_tidy_walk out problem_out root build excluded extens
         get_property(targets DIRECTORY "${current}" PROPERTY BUILDSYSTEM_TARGETS)
         foreach(target IN LISTS targets)
             get_target_property(type ${target} TYPE)
-            if(NOT type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+            set(items "")
+            if(type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+                get_property(listed TARGET ${target} PROPERTY SOURCES)
+                _build_tools_clang_tidy_encode(items "${listed}" ITEMS)
+            elseif(NOT type STREQUAL "INTERFACE_LIBRARY")
                 continue()
             endif()
-            get_target_property(listed ${target} SOURCES)
-            if("${listed}" STREQUAL "" OR "${listed}" STREQUAL "listed-NOTFOUND")
-                continue()
-            endif()
-            get_target_property(source_directory ${target} SOURCE_DIR)
-            get_target_property(binary_directory ${target} BINARY_DIR)
+            get_property(listed TARGET ${target} PROPERTY INTERFACE_SOURCES)
             _build_tools_clang_tidy_encode(listed "${listed}" ITEMS)
             foreach(item IN LISTS listed)
+                _build_tools_clang_tidy_decode(source "${item}")
+                if(IS_ABSOLUTE "${source}")
+                    list(APPEND items "${item}")
+                endif()
+            endforeach()
+            get_target_property(source_directory ${target} SOURCE_DIR)
+            get_target_property(binary_directory ${target} BINARY_DIR)
+            foreach(item IN LISTS items)
                 _build_tools_clang_tidy_decode(source "${item}")
                 if(source MATCHES "\\$<")
                     continue()
@@ -517,19 +548,21 @@ function(_build_tools_clang_tidy_walk out problem_out root build excluded extens
                 if(IS_ABSOLUTE "${source}")
                     cmake_path(SET path NORMALIZE "${source}")
                 else()
+                    # A read of GENERATED places no source in a directory.
                     cmake_path(SET in_source NORMALIZE "${source_directory}/${source}")
                     cmake_path(SET in_binary NORMALIZE "${binary_directory}/${source}")
+                    get_source_file_property(generated "${in_source}" TARGET_DIRECTORY ${target} GENERATED)
                     set(path "${in_binary}")
-                    if(EXISTS "${in_source}")
+                    if(generated OR EXISTS "${in_source}")
                         set(path "${in_source}")
                     endif()
                 endif()
                 _build_tools_clang_tidy_encode(encoded "${path}")
                 _build_tools_clang_tidy_placed(placed "${encoded}" "${base}" "${build_base}" "${excluded}")
                 if(placed)
-                    # The read at the source directory comes first: a relative source that is not yet fixed to a directory is then
-                    # fixed to the one that CMake would give it, so that the read in the binary directory meets only a source
-                    # made there.
+                    # The read at the path comes first: where that is in the source directory, it places there a relative source
+                    # that CMake has not yet placed, as CMake would, and it does not meet a source that CMake placed in the binary
+                    # directory, GENERATED there, which the read of GENERATED there then finds.
                     get_source_file_property(header_only "${path}" TARGET_DIRECTORY ${target} HEADER_FILE_ONLY)
                     if(path STREQUAL in_source AND NOT in_source STREQUAL in_binary)
                         get_source_file_property(generated "${in_binary}" TARGET_DIRECTORY ${target} GENERATED)
@@ -547,10 +580,16 @@ function(_build_tools_clang_tidy_walk out problem_out root build excluded extens
                         get_source_file_property(language "${path}" TARGET_DIRECTORY ${target} LANGUAGE)
                         if("${language}" STREQUAL "CXX")
                             list(JOIN extensions ", ." shown)
+                            set(remedy "leave its directory out with EXCLUDE")
+                            cmake_path(GET encoded PARENT_PATH parent)
+                            if(parent STREQUAL base)
+                                string(CONCAT remedy "move it into a directory below the root that EXCLUDE leaves out, since "
+                                                     "EXCLUDE cannot leave out the root")
+                            endif()
                             string(CONCAT problem "${encoded}, a source of the target ${target}, is compiled as C++, since its "
                                                   "LANGUAGE is CXX, and its extension is none of .${shown}, so the compile "
                                                   "database names no unit for it and no test would check it: give it one of those "
-                                                  "extensions, or leave its directory out with EXCLUDE")
+                                                  "extensions, or ${remedy}")
                             set(${problem_out} "${problem}" PARENT_SCOPE)
                             return()
                         endif()
