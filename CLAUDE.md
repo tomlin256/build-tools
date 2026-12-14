@@ -35,8 +35,9 @@ ctest --preset debug-macos-arm64
   exactly CMake 4.0 in each script and in no module.
 - A test works under a directory with a new name each run: on the container's bind mount, a process that enters a
   directory removed and made again under the same name can fail to read its working directory.
-- A release is gated on the Mac and in `ubuntu-dev`: the version commit, an annotated tag and a GitHub Release. A push
-  that changes only `docs/` starts no CI run, so run it on the tag (`gh workflow run ci.yml --ref vX.Y.Z`).
+- A release is gated on the Mac and in `ubuntu-dev`, each gate with `BUILD_TOOLS_CLANG_TIDY` set to a clang-tidy 23: the
+  version commit, an annotated tag and a GitHub Release. A push that changes only `docs/` starts no CI run, so run it on
+  the tag (`gh workflow run ci.yml --ref vX.Y.Z`).
 
 ## Conventions
 

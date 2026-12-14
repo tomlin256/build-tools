@@ -21,6 +21,15 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _build_tools_version LIMIT_CO
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 project(BUILD_TOOLS VERSION "${_build_tools_version}" LANGUAGES CXX)
 
+# BUILD_TOOLS_CLANG_TIDY names a clang-tidy of the LLVM major that tests/CMakeLists.txt states. With one, tests/CMakeLists.txt
+# registers clang_tidy_gate, which runs the gate of modules/build_tools_clang_tidy.cmake with it over stub projects; empty, the
+# default, leaves that test out, and no other test needs clang-tidy. That module's build_tools_get_clang_tidy refuses a value that
+# it cannot read as a program, OFF and ON among them, and a generator that writes no compile database of one configuration.
+set(BUILD_TOOLS_CLANG_TIDY "" CACHE STRING "clang-tidy for clang_tidy_gate; empty leaves the test out")
+include("${CMAKE_CURRENT_SOURCE_DIR}/modules/build_tools_clang_tidy.cmake")
+build_tools_get_clang_tidy(_build_tools_clang_tidy REQUESTED "${BUILD_TOOLS_CLANG_TIDY}" GENERATOR "${CMAKE_GENERATOR}"
+                           OPTION_NAME BUILD_TOOLS_CLANG_TIDY)
+
 include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)

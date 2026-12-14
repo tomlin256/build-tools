@@ -1,0 +1,86 @@
+# build-tools' own clang-tidy gate, as a workflow of its own: clang_tidy_gate configures stub projects that take this checkout's
+# modules and checks with the gate of modules/build_tools_clang_tidy.cmake on, and runs their clang_tidy_ tests with a real
+# clang-tidy, so that a release whose canaries do not bite fails here, and not in the first project that takes it. ci.yml runs
+# every other test, none of which needs clang-tidy.
+#
+# What it runs. The leg configures a tree with BUILD_TOOLS_CLANG_TIDY set to the tool, which registers clang_tidy_gate, builds
+# it, and runs the tests whose names begin clang_tidy_, that one. The test preset fails a run that selects no test, as a tree
+# with the gate off would.
+#
+# The LLVM major is written once, in the env below, and test_ci_clang_tidy holds it to BUILD_TOOLS_LLVM_MAJOR of
+# tests/CMakeLists.txt, with which the stubs register their gate; their clang_tidy_version fails on any other major. The tool
+# comes from apt.llvm.org, the LLVM project's own apt repository, one per major and Ubuntu codename. Its signing key is checked
+# against the fingerprint that LLVM publishes before apt is told to trust it, and where the repository has no source for a new
+# codename, apt-get update fails, with no fallback to another major.
+#
+# When it runs: as ci.yml, for a push or a pull request to main that changes more than docs/, and on demand: Actions >
+# clang-tidy > Run workflow, or `gh workflow run clang-tidy.yml --ref main`. test_ci_paths holds its list as it holds ci.yml's.
+#
+# The same in a Linux container, with the tool on the path:
+#   cmake --preset debug-linux-x86_64 -DBUILD_TOOLS_CLANG_TIDY=clang-tidy-23
+#   ctest --preset debug-linux-x86_64 -R '^clang_tidy_'
+name: clang-tidy
+
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+  pull_request:
+    branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The LLVM major of the tool, written here once: the apt source, the package and the tool say $LLVM_MAJOR.
+  LLVM_MAJOR: "23"
+
+jobs:
+  clang-tidy:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The preset names the tree, build/<preset>; the same commands run in a container (CMakePresets.json).
+        include:
+          - os: ubuntu-latest
+            preset: debug-linux-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@v6
+
+    # The key is fetched to the runner's temp directory and checked against the fingerprint before apt is told to trust it.
+    - name: Install clang-tidy ${{ env.LLVM_MAJOR }}
+      run: |
+        . /etc/os-release
+        curl -fsSL -o "$RUNNER_TEMP/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
+        found=$(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.asc" | awk -F: '/^fpr/ { print $10; exit }')
+        test "$found" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421 || { echo "apt.llvm.org's key is $found" >&2; exit 1; }
+        sudo install -D -m 0644 "$RUNNER_TEMP/llvm.asc" /etc/apt/keyrings/apt.llvm.org.asc
+        echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/$VERSION_CODENAME/ llvm-toolchain-$VERSION_CODENAME-$LLVM_MAJOR main" | sudo tee /etc/apt/sources.list.d/llvm.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends "clang-tidy-$LLVM_MAJOR"
+        echo "CLANG_TIDY=clang-tidy-$LLVM_MAJOR" >> "$GITHUB_ENV"
+
+    - name: Tool versions
+      run: |
+        cmake --version | head -1
+        c++ --version | head -1
+        git --version
+        "$CLANG_TIDY" --version | head -1
+
+    # -Werror=author -Werror=deprecated: any CMake author or deprecation warning fails the configure, as in ci.yml;
+    # test_ci_clang_tidy holds that this line carries them, and the option.
+    - name: Configure
+      run: cmake --preset ${{ matrix.preset }} -Werror=author -Werror=deprecated -DBUILD_TOOLS_CLANG_TIDY="$CLANG_TIDY"
+
+    - name: Build
+      run: cmake --build --preset ${{ matrix.preset }}
+
+    - name: clang-tidy
+      run: ctest --preset ${{ matrix.preset }} -R '^clang_tidy_'

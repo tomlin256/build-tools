@@ -196,8 +196,22 @@ ctest --preset debug-macos-arm64
 A tree is `build/<preset>`, and the root's guard refuses one whose name claims another platform than the host's.
 Nothing is compiled: the tests are `cmake -P` scripts that configure stub projects, and build-tools' own root in
 `test_tree_name`. They need CMake 4.4 or later, and git. They need a C++ compiler too, GCC or Clang: the configure finds
-it, `test_target_options`, `test_warnings` and `test_clang_tidy_wiring` configure stub projects with it, `test_tree_name`
-configures the root with it, and `test_standard_guard` preprocesses headers with it.
+it, `test_target_options`, `test_warnings`, `test_clang_tidy_wiring` and `clang_tidy_gate` configure stub projects with
+it, `test_tree_name` configures the root with it, and `test_standard_guard` preprocesses headers with it.
+
+`clang_tidy_gate` runs the clang-tidy gate with a real clang-tidy 23: it configures stub projects with the gate on and
+runs their `clang_tidy_` tests, each of which must pass or fail as its stub says, so that a canary that does not bite
+fails here. A tree registers it where `BUILD_TOOLS_CLANG_TIDY` names the tool, Homebrew's on the Mac:
+
+```bash
+cmake --preset debug-macos-arm64 -DBUILD_TOOLS_CLANG_TIDY="$(brew --prefix llvm)/bin/clang-tidy"
+ctest --preset debug-macos-arm64 -R '^clang_tidy_'
+```
+
+and `-DBUILD_TOOLS_CLANG_TIDY=clang-tidy-23` in a Linux container, with its preset. The option stays in the tree's
+cache, so a full `ctest` runs the gate too, and an empty one, `-DBUILD_TOOLS_CLANG_TIDY=`, leaves it out.
+`.github/workflows/clang-tidy.yml` runs it in CI.
+
 The design is [plan shared-build-tooling](docs/plans/shared-build-tooling.md),
 [build-tools#1](https://github.com/tomlin256/build-tools/issues/1).
 
