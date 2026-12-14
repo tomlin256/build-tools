@@ -22,7 +22,12 @@
 # includes the second, the parent's own call runs the second's function.
 #
 # Every other module of SOURCE_DIR/modules includes the guard before it does anything else, and includes no other file of build-tools,
-# which the guard would not compare. The guard defines no function or macro, since the guards of two releases can both run.
+# which the guard would not compare. It reads CMAKE_CURRENT_LIST_DIR and CMAKE_CURRENT_LIST_FILE in that first command only, and
+# CMAKE_CURRENT_FUNCTION_LIST_DIR and CMAKE_CURRENT_FUNCTION_LIST_FILE never, since each can be a second copy's: a module finds its
+# copy's files below BUILD_TOOLS_COPY_DIR. Fixture modules hold those rules to a case of each variable, a second include of the guard
+# among them, and to a module that names the four in a comment only; and a stub shows on the running CMake that a function's
+# directory is the second copy's once a subproject includes that copy's module. The guard defines no function or macro, since the
+# guards of two releases can both run.
 #
 # SOURCE_DIR is a parameter so that a hand-made change can be made to a scratch copy of the modules and must fail here.
 
@@ -223,25 +228,113 @@ if(code MATCHES "(^|\n)[ \t]*(function|macro)[ \t]*\\(")
     string(APPEND failures "\n  ${guard}: it defines a ${CMAKE_MATCH_2}, which a guard of another release would replace")
 endif()
 
+# module_problems(<out> <module>): sets <out> to the problems of one module, each as a line "  <module>: <problem>" after a line
+# break, or to empty. There are four rules, each of the module's code, comments dropped: its first command is the include of the
+# guard; no other include reaches a file of build-tools; it reads CMAKE_CURRENT_LIST_DIR and CMAKE_CURRENT_LIST_FILE in that command
+# only; and it reads CMAKE_CURRENT_FUNCTION_LIST_DIR and CMAKE_CURRENT_FUNCTION_LIST_FILE never. A second copy whose module is the
+# first's byte for byte defines its functions again: from then on a function's own directory is the second copy's, and while that
+# copy's module is included, so is the list directory. A module that found a file of its copy by either would find the second
+# copy's, which the guard never compared, so a module finds its copy's files below BUILD_TOOLS_COPY_DIR.
+set(own_rule "it finds its copy's files below BUILD_TOOLS_COPY_DIR, which is the first copy's")
+function(module_problems out module)
+    code_of(code "${module}")
+    string(REGEX REPLACE "^[ \t\r\n]+" "" code "${code}")
+    set(problems "")
+    string(FIND "${code}" "${first_line}" at)
+    if(NOT at EQUAL 0)
+        string(APPEND problems "\n  ${module}: its first command is not ${first_line}")
+    endif()
+    # The rest is the code without the first include of the guard, wherever that is.
+    set(rest "${code}")
+    if(NOT at EQUAL -1)
+        string(LENGTH "${first_line}" length)
+        math(EXPR after "${at} + ${length}")
+        string(SUBSTRING "${code}" 0 ${at} head)
+        string(SUBSTRING "${code}" ${after} -1 tail)
+        set(rest "${head}${tail}")
+    endif()
+    if(rest MATCHES "include[ \t]*\\([^)\n]*(CMAKE_CURRENT_LIST_DIR|build_tools)[^)\n]*\\)")
+        string(APPEND problems "\n  ${module}: ${CMAKE_MATCH_0} reaches a file of build-tools that the guard does not compare")
+    endif()
+    if(rest MATCHES "CMAKE_CURRENT_LIST_(DIR|FILE)")
+        string(APPEND problems "\n  ${module}: it reads ${CMAKE_MATCH_0} after its first command, where it can be a second copy's: "
+                               "${own_rule}")
+    endif()
+    if(code MATCHES "CMAKE_CURRENT_FUNCTION_LIST_(DIR|FILE)")
+        string(APPEND problems "\n  ${module}: it reads ${CMAKE_MATCH_0}, which is a second copy's once that copy defines the "
+                               "function again: ${own_rule}")
+    endif()
+    set(${out} "${problems}" PARENT_SCOPE)
+endfunction()
+
 file(GLOB modules "${SOURCE_DIR}/modules/*.cmake")
 list(REMOVE_ITEM modules "${guard}")
 if(NOT modules)
     string(APPEND failures "\n  ${SOURCE_DIR}/modules holds no module beside the guard, so none was checked")
 endif()
 foreach(module IN LISTS modules)
-    code_of(code "${module}")
-    string(REGEX REPLACE "^[ \t\r\n]+" "" code "${code}")
-    string(FIND "${code}" "${first_line}" at)
+    module_problems(problems "${module}")
+    math(EXPR cases "${cases} + 4")
+    string(APPEND failures "${problems}")
+endforeach()
+
+# The rules over fixtures: a module that names the four variables in a comment only and finds its checks below BUILD_TOOLS_COPY_DIR
+# passes, and each of the others is refused for the variable that it reads after the first command or in a function, a second
+# include of the guard among them.
+set(rules "${scratch}/rules")
+file(WRITE "${rules}/build_tools_clean.cmake" "${first_line}\n" [[
+# CMAKE_CURRENT_LIST_DIR, CMAKE_CURRENT_LIST_FILE, CMAKE_CURRENT_FUNCTION_LIST_DIR and CMAKE_CURRENT_FUNCTION_LIST_FILE, in a comment.
+function(clean_of)
+    get_property(copy GLOBAL PROPERTY BUILD_TOOLS_COPY_DIR)
+    message(STATUS "${copy}/checks")
+endfunction()
+]])
+file(WRITE "${rules}/build_tools_list_dir.cmake" "${first_line}\n" [[
+set(_build_tools_checks "${CMAKE_CURRENT_LIST_DIR}/../checks")
+]])
+file(WRITE "${rules}/build_tools_list_file.cmake" "${first_line}\n" [[
+get_filename_component(_build_tools_modules "${CMAKE_CURRENT_LIST_FILE}" DIRECTORY)
+]])
+file(WRITE "${rules}/build_tools_function_list_dir.cmake" "${first_line}\n" [[
+function(function_list_dir_of)
+    message(STATUS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../checks")
+endfunction()
+]])
+file(WRITE "${rules}/build_tools_function_list_file.cmake" "${first_line}\n" [[
+function(function_list_file_of)
+    message(STATUS "${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+endfunction()
+]])
+file(WRITE "${rules}/build_tools_guard_twice.cmake" "${first_line}\n${first_line}\n")
+module_problems(problems "${rules}/build_tools_clean.cmake")
+math(EXPR cases "${cases} + 1")
+if(NOT problems STREQUAL "")
+    string(APPEND failures "\n  the rules' fixture clean: refused, and it must pass:${problems}")
+endif()
+foreach(fixture IN ITEMS list_dir:CMAKE_CURRENT_LIST_DIR list_file:CMAKE_CURRENT_LIST_FILE
+                         function_list_dir:CMAKE_CURRENT_FUNCTION_LIST_DIR function_list_file:CMAKE_CURRENT_FUNCTION_LIST_FILE
+                         guard_twice:CMAKE_CURRENT_LIST_DIR)
+    string(REPLACE ":" ";" fixture "${fixture}")
+    list(GET fixture 0 name)
+    list(GET fixture 1 variable)
+    module_problems(problems "${rules}/build_tools_${name}.cmake")
     math(EXPR cases "${cases} + 1")
-    if(NOT at EQUAL 0)
-        string(APPEND failures "\n  ${module}: its first command is not ${first_line}")
-    endif()
-    math(EXPR cases "${cases} + 1")
-    string(REPLACE "${first_line}" "" rest "${code}")
-    if(rest MATCHES "include[ \t]*\\([^)\n]*(CMAKE_CURRENT_LIST_DIR|build_tools)[^)\n]*\\)")
-        string(APPEND failures "\n  ${module}: ${CMAKE_MATCH_0} reaches a file of build-tools that the guard does not compare")
+    string(FIND "${problems}" ": it reads ${variable}" found)
+    if(found EQUAL -1)
+        string(APPEND failures "\n  the rules' fixture ${name}: its problems do not say that it reads ${variable}: '${problems}'")
     endif()
 endforeach()
+
+# What the rules rely on, on the running CMake: after a subproject includes a second copy's module that is the first's byte for byte,
+# the parent's call of the module's function runs in the second copy's directory, and BUILD_TOOLS_COPY_DIR is the first copy's.
+make_copy(copy_e 1.0.0 where "where \${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+make_copy(copy_f 1.0.0 where "where \${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+include_of(e copy_e where)
+include_of(f copy_f where)
+stub(a_function_s_directory_after_a_second_copy "${e}add_subdirectory(sub)\nwhere_of()\n${report}" sub "${f}")
+accepted(a_function_s_directory_after_a_second_copy)
+says(a_function_s_directory_after_a_second_copy "-- where ${scratch}/copy_f/modules")
+says(a_function_s_directory_after_a_second_copy "recorded ${scratch}/copy_e 1.0.0")
 
 if(NOT failures STREQUAL "")
     message(FATAL_ERROR "test_one_copy failed:${failures}")
