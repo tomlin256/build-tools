@@ -1,6 +1,6 @@
 # Warning flags: one copy, in build-tools
 
-**Status: Approved (2026-12-09).**
+**Status: Done (2026-12-14).** Approved on 2026-12-09.
 
 Closes [build-tools#4](https://github.com/tomlin256/build-tools/issues/4).
 
@@ -211,5 +211,22 @@ What could go wrong:
 
   The fixtures hold workflows of their own, not copies of the projects', which named no option. Both projects' workflows
   pass, and so do their trees with `BINARY_DIR`. The check is 690 lines and its fixtures take 1 s.
+- **Step 4** (`68a8a2f`, tag `v0.5.0`): the README lists the module and the two checks with their parameters, and the
+  release's notes say what a project does at the pin move. The CI runs of the push and of the tag passed.
+- **Step 5** (flywheel-dag `e713461`, `f384da0`, flywheel-dag#112): as planned. Every Mac tree's `compile_commands.json`
+  is byte for byte the one before. Mac: relwithdebinfo 145 of 145 with the clang-tidy gate on, release 93 of 93, debug
+  93 of 93, asan 96 of 96, tsan 95 of 95; `ubuntu-dev`: relwithdebinfo 145 of 145 with the gate on, the benchmark's
+  invariants the same, asan 97 of 97, tsan 95 of 95. Each tree gained `test_workflow_options` and lost none; the scan
+  reads 57 to 59 of the project's units in each.
+- **Step 6** (cryptocogs `40889a3`, `9db0d8e`, cryptocogs#117): as planned, with `MIN_UNITS` 10 in place of Step 2's 50.
+  107 units is the smallest of the trees on disk, each of which builds every venue: a tree with one venue holds 31 to 56
+  of the project's units and one with none 15. Every Mac tree's `compile_commands.json` is byte for byte the one before,
+  the benchmark tree's among them. Mac: release 818 of 818, debug 818 of 818, asan 821 of 821, tsan 820 of 820, the
+  benchmark tree 938 of 938; `ubuntu-dev`: release, asan and tsan the same, clang-tidy 120 of 120.
+- **Both projects pass `WARNINGS_AS_ERRORS` as `ON` or `OFF`,** the option's value as `if()` reads it. The scan refuses
+  an empty value as not set, where the module reads it as false, so a tree configured with the option empty failed
+  `test_warning_flags` though it was as the root made it. build-tools#11 has the scan read a defined empty value as
+  false, in a release; until then the README's row says to pass `ON` or `OFF`.
+- **Step 7:** build-tools#4 is closed with a comment that names the release and the commits.
 
-Issues opened along the way: cryptocogs#116 and flywheel-dag#110, on those projects' own text.
+Issues opened along the way: cryptocogs#116 and flywheel-dag#110, on those projects' own text, and build-tools#11.
