@@ -220,6 +220,17 @@ add_test(NAME test_warnings
         -DCXX=${CMAKE_CXX_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_warnings.cmake)
 
+# modules/build_tools_clang_tidy.cmake: the tool, the SDK with a stand-in xcrun, a unit's arguments and test name, and the selection,
+# over tables of values and invented paths; each refusal of its two calls in a cmake -P script that the test writes; and a call below
+# the top level and the header's example, in stub roots with no language that it configures with this tree's generator. None of it
+# needs clang-tidy.
+add_test(NAME test_clang_tidy_module
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/clang_tidy_module
+        -DGENERATOR=${CMAKE_GENERATOR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_module.cmake)
+
 # checks/check_workflow_options.cmake, over checkouts and trees that the test writes: workflows, local actions and caches of its
 # own, each run with GITHUB_ACTIONS set or unset as the case takes it.
 add_test(NAME test_workflow_options_fixtures
