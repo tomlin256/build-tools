@@ -1,7 +1,7 @@
 # check_clang_tidy_units.cmake — the units that the clang-tidy gate registered are the units of the tree's compile database, both
 # ways.
 #
-# Run by the gate's clang_tidy_units test, which build_tools_clang_tidy_add_tests registers, as
+# Run by the gate's clang_tidy_units test, which build_tools_add_clang_tidy_tests registers, as
 #
 #   cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> "-DREGISTERED=<unit>;..." "-DEXTENSIONS=<extension>;..." ["-DEXCLUDE=<dir>;..."]
 #         -P check_clang_tidy_units.cmake
@@ -20,7 +20,7 @@
 # separator is the file that it names, and each difference fails, naming its units:
 #
 #   - a unit of the database that is not registered: a source of a target made, or given to a target by target_sources, after
-#     build_tools_clang_tidy_add_tests in the root CMakeLists.txt, or a source inside a generator expression, which the walk of the
+#     build_tools_add_clang_tidy_tests in the root CMakeLists.txt, or a source inside a generator expression, which the walk of the
 #     targets cannot read, so that a unit that is built is not checked;
 #   - a registered unit that the database does not list: a source of a target whose EXPORT_COMPILE_COMMANDS is off, as it is on a
 #     target made before CMAKE_EXPORT_COMPILE_COMMANDS is set, a source of a unity build, or a source that no target compiles,
@@ -223,7 +223,7 @@ if(NOT unchecked STREQUAL "")
     list(JOIN unchecked "\n    " shown)
     decode(shown "${shown}")
     string(APPEND failures "\n  the compile database lists units that were not registered, so they are built and not checked (a "
-                           "source of a target made, or given to a target by target_sources, after build_tools_clang_tidy_add_tests "
+                           "source of a target made, or given to a target by target_sources, after build_tools_add_clang_tidy_tests "
                            "in the root CMakeLists.txt, or a source inside a generator expression?):\n    ${shown}")
 endif()
 if(NOT unbuilt STREQUAL "")
