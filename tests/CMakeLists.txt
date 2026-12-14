@@ -1,6 +1,10 @@
 # build-tools' own tests: a cmake -P script for each module and check, with the cases it must accept and refuse. A script takes its
 # subject as a parameter, so that a hand-made change to a scratch copy must fail it.
 
+# The LLVM major of the clang-tidy that build-tools' gate runs, stated once: clang_tidy_gate's stubs register their gate with it, so
+# that their clang_tidy_version holds the tool to it, and test_ci_clang_tidy holds the workflow's LLVM_MAJOR to it.
+set(BUILD_TOOLS_LLVM_MAJOR 23)
+
 # VERSION is one line X.Y.Z that says what project() read.
 add_test(NAME test_version
     COMMAND ${CMAKE_COMMAND}
@@ -136,6 +140,19 @@ add_test(NAME test_ci_paths_fixtures
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/ci_paths
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_ci_paths_fixtures.cmake)
 
+# .github/workflows/clang-tidy.yml, which runs clang_tidy_gate, is a project's clang-tidy workflow as the copy's
+# checks/check_clang_tidy_workflow.cmake holds one: its one leg, the major above, the root's option and the strict configure flags.
+# Registered whatever the option, since it reads the workflow and needs no clang-tidy.
+add_test(NAME test_ci_clang_tidy
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DWORKFLOW=.github/workflows/clang-tidy.yml
+        -DOPTION_NAME=BUILD_TOOLS_CLANG_TIDY
+        -DMAJOR=${BUILD_TOOLS_LLVM_MAJOR}
+        -DLEGS=ubuntu-latest:debug-linux-x86_64
+        "-DCONFIGURE_WITH=-Werror=author;-Werror=deprecated"
+        -P ${PROJECT_SOURCE_DIR}/checks/check_clang_tidy_workflow.cmake)
+
 # modules/build_tools_sanitizers.cmake: each sanitizer mode's options, in their order, and the refusal of any other mode, of a call
 # without OPTION_NAME and of an argument that it does not know, each case in a cmake -P script that the test writes; and the example
 # of its header, configured as a stub project's root with this tree's generator and no language.
@@ -249,6 +266,23 @@ add_test(NAME test_clang_tidy_wiring
         -DGENERATOR=${CMAKE_GENERATOR}
         -DCXX=${CMAKE_CXX_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_wiring.cmake)
+
+# modules/build_tools_clang_tidy.cmake with a real clang-tidy, the tool that the root resolved for BUILD_TOOLS_CLANG_TIDY, and
+# registered only where it has one: stub projects that take this checkout's payload, configured with this tree's generator and
+# compiler and the tool, register the gate with the major above, and each of their clang_tidy_ tests passes or fails as the stub
+# says, so that a canary that does not bite fails here. Its scratch is below the tree and not below tests/, a directory that the
+# stubs' header filter names, which would admit every header of their trees.
+if(NOT "${_build_tools_clang_tidy}" STREQUAL "")
+    add_test(NAME clang_tidy_gate
+        COMMAND ${CMAKE_COMMAND}
+            -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+            -DSCRATCH_DIR=${PROJECT_BINARY_DIR}/clang_tidy_gate
+            -DGENERATOR=${CMAKE_GENERATOR}
+            -DCXX=${CMAKE_CXX_COMPILER}
+            -DCLANG_TIDY=${_build_tools_clang_tidy}
+            -DMAJOR=${BUILD_TOOLS_LLVM_MAJOR}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_gate.cmake)
+endif()
 
 # checks/check_workflow_options.cmake, over checkouts and trees that the test writes: workflows, local actions and caches of its
 # own, each run with GITHUB_ACTIONS set or unset as the case takes it.
