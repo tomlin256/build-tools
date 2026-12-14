@@ -20,7 +20,10 @@
 #     CR alone, and with no CONFIGURE_WITH; a cmake command in each mode that does not configure; Homebrew's tool and the gate
 #     written without quotes; the gate typed :FILEPATH, and typed :STRING in two words; a run whose $(...), unquoted, holds a
 #     pipe; a --preset in quotes, and one after an =; command -v, which runs nothing; an install step's if: in ${{ }} with a
-#     comment after it; an exec that only redirects the shell's output;
+#     comment after it; an exec that only redirects the shell's output; test presets that inherit noTestsAction error through a
+#     chain of two, and from the second of two parents; a test preset without a name before the others; a test preset that ignores
+#     a run of no tests, where the run says --no-tests=error; a matrix whose items sit at its include:'s column with keys of their
+#     own, and a step's with: below it;
 #   - refused, each named: a major written as clang-tidy-<n>, as clang-tidy <n> in a step's name, and in apt.llvm.org's
 #     repository; LLVM_MAJOR other than MAJOR, on no line, on two and not a number; no apt source line; no apt-get install of the
 #     tool, and one of the package with a suffix; an apt leg's tool with a suffix, with a prefix and with no major, and none
@@ -39,19 +42,24 @@
 #     '^clang_tidy_' in its place, and one without it after && on its line; only -N runs and only --show-only runs; a piped run,
 #     one of ctest by its path, and one piped on its next line; no ctest; a run that selects with each selector besides the one
 #     -R, and with a second -R; a run with each word with which ctest runs no test; a run with each word that names another tree
-#     or presets, sets what an empty selection does, or forwards arguments to every test; a run without --preset, and one of
-#     another preset; CTEST_NO_TESTS_ACTION in the env; a run followed by && and a line, in the background with & before a wait on
-#     its next line and before one on its line, followed by ||, and piped with |&; a run after &&, and after ||; a piped run past
-#     a # inside a word; a run after exit, and after an exec of a program; a piped run after env, command, exec, sudo -u and time;
+#     or presets, sets what an empty selection does, --no-tests error in two words among them, or forwards arguments to every
+#     test; a run without --preset, and one of another preset; CTEST_NO_TESTS_ACTION in the env; a run followed by && and a line,
+#     in the background with & before a wait on its next line and before one on its line, followed by ||, and piped with |&; a run
+#     after &&, and after ||; a piped run past a # inside a word; a run after exit, and after an exec of a program; a piped run
+#     after env, command, exec, sudo -u and time; a test preset that sets noTestsAction to ignore over a base that sets error, one
+#     whose first parent sets ignore over a second that sets error, and chains in which no preset sets it; --no-tests=error on the
+#     ctest that lists the tests alone, and on one run of two; a chain of inherits that comes back to a preset, and one with a
+#     preset that CMakePresets.json does not hold;
 #   - refused, each named: continue-on-error, || true and || :; an if: on the job, if: false on the configure step, and an if: on
 #     the step that runs ctest; shell: sh, bash {0}, bash -l {0} and pwsh; set +e, set +o errexit, set -x +e and set +eu, shopt -u
 #     -o errexit, and a trap; a run inside if, while, for, case, a group in { }, a subshell, a function, one declared with the
 #     keyword function, and a here-document; a run: > block, a plain run: value continued on its next line, a run only in an env:
 #     block scalar, and a run: value in quotes and one that is an alias;
 #   - refused, each named: a leg missing, one too many, and one twice; a runner paired with another leg's preset; a matrix with
-#     more os: lines than preset: lines; a job that does not run on the matrix's os; a preset that is no test preset, and one that
-#     is no configure preset; no CMakePresets.json; a --preset that is not the matrix's; no --preset; every problem of a workflow
-#     in one run;
+#     more os: lines than preset: lines; a job that does not run on the matrix's os; a matrix with exclude:, with a key whose
+#     values it crosses with the others', with os: besides include:, and one written on its key's line; a second job whose matrix,
+#     at another column, has a key besides include:; a preset that is no test preset, and one that is no configure preset; no
+#     CMakePresets.json; a --preset that is not the matrix's; no --preset; every problem of a workflow in one run;
 #   - the parameters: no SOURCE_DIR, no WORKFLOW, one that is not there and an absolute one, no OPTION_NAME and one that is no
 #     name, no MAJOR and one that is no number, no LEGS, a leg that is not <runner>:<preset>, one on a runner of no kind that the
 #     check knows, one named twice, and a CONFIGURE_WITH argument with a space, each refused, naming it.
@@ -172,8 +180,11 @@ set(two_presets [=[
     { "name": "relwithdebinfo-macos-arm64", "inherits": "base" }
   ],
   "testPresets": [
-    { "name": "relwithdebinfo-linux-x86_64", "configurePreset": "relwithdebinfo-linux-x86_64" },
-    { "name": "relwithdebinfo-macos-arm64", "configurePreset": "relwithdebinfo-macos-arm64" }
+    { "name": "base", "hidden": true, "execution": { "timeout": 120, "noTestsAction": "error" } },
+    { "name": "linux-x86_64", "hidden": true, "inherits": "base" },
+    { "name": "macos-arm64", "hidden": true, "inherits": "base" },
+    { "name": "relwithdebinfo-linux-x86_64", "inherits": "linux-x86_64", "configurePreset": "relwithdebinfo-linux-x86_64" },
+    { "name": "relwithdebinfo-macos-arm64", "inherits": "macos-arm64", "configurePreset": "relwithdebinfo-macos-arm64" }
   ]
 }
 ]=])
@@ -251,7 +262,11 @@ set(one_presets [=[
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } }
   ],
   "buildPresets": [ { "name": "debug-linux-x86_64", "configurePreset": "debug-linux-x86_64" } ],
-  "testPresets": [ { "name": "debug-linux-x86_64", "configurePreset": "debug-linux-x86_64" } ]
+  "testPresets": [
+    { "name": "output", "hidden": true, "output": { "outputOnFailure": true } },
+    { "name": "base", "hidden": true, "execution": { "noTestsAction": "error" } },
+    { "name": "debug-linux-x86_64", "inherits": ["output", "base"], "configurePreset": "debug-linux-x86_64" }
+  ]
 }
 ]=])
 set(one_legs "ubuntu-latest:debug-linux-x86_64")
@@ -701,7 +716,7 @@ foreach(no_run IN ITEMS --print-labels --version --help --help-full --list-prese
 endforeach()
 # Each word that names another tree or presets, sets what an empty selection does, or forwards arguments to every test.
 foreach(elsewhere IN ITEMS "--test-dir build/tree" "--test-dir=build/tree" "--build-dir build/tree" "--presets-file other.json"
-                           "--no-tests=ignore" "--no-tests ignore" "-- --extra")
+                           "--no-tests=ignore" "--no-tests ignore" "--no-tests error" "-- --extra")
     string(REGEX MATCH "^[^ ]+" word "${elsewhere}")
     string(MAKE_C_IDENTIFIER "elsewhere_${elsewhere}" name)
     two_edited(${name} "a run with ${elsewhere}" "-j \"$cores\"\n" "-j \"$cores\" ${elsewhere}\n" "a ctest command says ${word}, which")
@@ -860,9 +875,55 @@ check_two("more os: lines than preset: lines" "${lone_os}" "the matrix has 2 'os
 two(fixed_runner)
 edit("${fixed_runner}" "${workflow}" "runs-on: \${{ matrix.os }}" "runs-on: ubuntu-latest")
 check_two("a job that does not run on the matrix's os" "${fixed_runner}" "a job runs on 'ubuntu-latest', not on its leg's runner")
+
+# The matrix holds include: alone. Its items may hold keys of their own, and sit at its column, and a step's keys below the
+# matrix are no keys of it.
+set(matrix_block [=[
+      matrix:
+        # - os: windows-latest
+        include:
+          - os: ubuntu-latest
+            preset: relwithdebinfo-linux-x86_64
+          - os: macos-latest
+            preset: relwithdebinfo-macos-arm64
+]=])
+two(matrix_items)
+edit("${matrix_items}" "${workflow}" "${matrix_block}" [=[
+      matrix:
+        include:
+        - os: ubuntu-latest
+          preset: relwithdebinfo-linux-x86_64
+          name: Linux
+        - os: macos-latest
+          preset: relwithdebinfo-macos-arm64
+          name: macOS
+]=])
+edit("${matrix_items}" "${workflow}" "    - uses: actions/checkout@v6\n" "    - uses: actions/checkout@v6\n      with:\n        fetch-depth: 1\n")
+check_two("a matrix whose items sit at its include:'s column with keys of their own, and a step's with: below it" "${matrix_items}")
+set(matrix_alone "and holds include: alone, one leg to each of its items")
+two_edited(matrix_exclude "a matrix with exclude:" "            preset: relwithdebinfo-macos-arm64\n"
+           "            preset: relwithdebinfo-macos-arm64\n        exclude:\n          - os: macos-latest\n"
+           "the matrix has exclude:, ${matrix_alone}")
+two_edited(matrix_key "a matrix with a key whose values it crosses with the others'" "        include:\n"
+           "        compiler: [gcc, clang]\n        include:\n" "the matrix has compiler:, ${matrix_alone}")
+two_edited(matrix_os "a matrix with os: besides include:" "        include:\n" "        os: [ubuntu-latest, macos-latest]\n        include:\n"
+           "the matrix has os:, ${matrix_alone}")
+two_edited(matrix_inline "a matrix written on its key's line" "${matrix_block}" "      matrix: \${{ fromJSON(vars.LEGS) }}\n"
+           "the matrix is written on its key's line, where this check does not read its legs")
+two(second_matrix)
+file(APPEND "${second_matrix}/${workflow}" [=[
+  extra:
+    strategy:
+        matrix:
+            compiler: [gcc]
+    runs-on: ${{ matrix.os }}
+]=])
+check_two("a second job whose matrix, at another column, has a key besides include:" "${second_matrix}"
+          "the matrix has compiler:, ${matrix_alone}")
 two(no_test_preset)
 edit("${no_test_preset}" CMakePresets.json
-     ",\n    { \"name\": \"relwithdebinfo-macos-arm64\", \"configurePreset\": \"relwithdebinfo-macos-arm64\" }" "")
+     ",\n    { \"name\": \"relwithdebinfo-macos-arm64\", \"inherits\": \"macos-arm64\", \"configurePreset\": \"relwithdebinfo-macos-arm64\" }"
+     "")
 check_two("a preset that is no test preset" "${no_test_preset}"
           "the preset 'relwithdebinfo-macos-arm64' is not the name of any of CMakePresets.json's testPresets")
 two(no_configure_preset)
@@ -872,6 +933,56 @@ check_two("a preset that is no configure preset" "${no_configure_preset}"
 two(no_presets)
 file(REMOVE "${no_presets}/CMakePresets.json")
 check_two("no CMakePresets.json" "${no_presets}" "${no_presets}/CMakePresets.json does not exist")
+
+# A leg whose gate is off selects no test: its test preset, through its inherits, makes that fail, or every run does.
+set(empty_passes "lets a run that selects no test pass")
+set(ways_out "set \"noTestsAction\": \"error\" in the execution of it or of a preset that it inherits, or pass --no-tests=error to every ctest command that runs the tests")
+set(linux_test_preset [=[{ "name": "relwithdebinfo-linux-x86_64", "inherits": "linux-x86_64",]=])
+two(own_ignore)
+edit("${own_ignore}" CMakePresets.json "${linux_test_preset}"
+     "${linux_test_preset} \"execution\": { \"noTestsAction\": \"ignore\" },")
+check_two("a test preset that sets noTestsAction to ignore over a base that sets error" "${own_ignore}"
+          "the test preset 'relwithdebinfo-linux-x86_64' ${empty_passes} (its noTestsAction is 'ignore', set by 'relwithdebinfo-linux-x86_64');${ways_out} (0 of 1 do)")
+two(no_action)
+edit("${no_action}" CMakePresets.json ", \"execution\": { \"timeout\": 120, \"noTestsAction\": \"error\" }" "")
+check_two("no test preset of the chains that sets noTestsAction" "${no_action}"
+          "the test preset 'relwithdebinfo-linux-x86_64' ${empty_passes} (no preset of its inherits sets noTestsAction);the test preset 'relwithdebinfo-macos-arm64' ${empty_passes}")
+one(first_parent)
+edit("${first_parent}" CMakePresets.json "\"output\": { \"outputOnFailure\": true }"
+     "\"output\": { \"outputOnFailure\": true }, \"execution\": { \"noTestsAction\": \"ignore\" }")
+check_one("a test preset whose first parent sets ignore and whose second sets error" "${first_parent}"
+          "the test preset 'debug-linux-x86_64' ${empty_passes} (its noTestsAction is 'ignore', set by 'output')")
+# A preset without a name, which CMake refuses, keeps the others at their places in testPresets.
+two(unnamed_preset)
+edit("${unnamed_preset}" CMakePresets.json "  \"testPresets\": [\n" "  \"testPresets\": [\n    { \"hidden\": true },\n")
+check_two("a test preset without a name before the others" "${unnamed_preset}")
+# The other way out, and runs that take it in part.
+two(no_tests_error)
+edit("${no_tests_error}" CMakePresets.json "\"noTestsAction\": \"error\"" "\"noTestsAction\": \"ignore\"")
+edit("${no_tests_error}" "${workflow}" "-j \"$cores\"\n" "-j \"$cores\" --no-tests=error\n")
+check_two("a test preset that ignores a run of no tests, and the run with --no-tests=error" "${no_tests_error}")
+two(listing_error)
+edit("${listing_error}" CMakePresets.json "\"noTestsAction\": \"error\"" "\"noTestsAction\": \"ignore\"")
+edit("${listing_error}" "${workflow}" "-N -R '^clang_tidy_' | tail -1" "-N -R '^clang_tidy_' --no-tests=error | tail -1")
+check_two("a test preset that ignores a run of no tests, and --no-tests=error on the ctest that lists the tests alone"
+          "${listing_error}" "the test preset 'relwithdebinfo-linux-x86_64' ${empty_passes};(0 of 1 do)")
+two(one_run_error)
+edit("${one_run_error}" CMakePresets.json "\"noTestsAction\": \"error\"" "\"noTestsAction\": \"ignore\"")
+edit("${one_run_error}" "${workflow}" "-j \"$cores\"\n"
+     "-j \"$cores\" --no-tests=error\n        ctest --preset \${{ matrix.preset }} -R '^clang_tidy_' -j 1\n")
+check_two("a test preset that ignores a run of no tests, and --no-tests=error on one run of two" "${one_run_error}"
+          "the test preset 'relwithdebinfo-macos-arm64' ${empty_passes};(1 of 2 do)")
+# A chain that CMake refuses, by name.
+two(inherits_cycle)
+edit("${inherits_cycle}" CMakePresets.json "{ \"name\": \"base\", \"hidden\": true, \"execution\""
+     "{ \"name\": \"base\", \"hidden\": true, \"inherits\": \"macos-arm64\", \"execution\"")
+check_two("a chain of inherits that comes back to a preset" "${inherits_cycle}"
+          "the test preset 'relwithdebinfo-macos-arm64' cannot be read through its inherits: its inherits come back to 'macos-arm64' (relwithdebinfo-macos-arm64 -> macos-arm64 -> base -> macos-arm64)")
+two(missing_parent)
+edit("${missing_parent}" CMakePresets.json "{ \"name\": \"linux-x86_64\", \"hidden\": true, \"inherits\": \"base\" }"
+     "{ \"name\": \"linux-x86_64\", \"hidden\": true, \"inherits\": \"gone\" }")
+check_two("a chain of inherits with a preset that CMakePresets.json does not hold" "${missing_parent}"
+          "the test preset 'relwithdebinfo-linux-x86_64' cannot be read through its inherits: 'linux-x86_64' inherits 'gone', and CMakePresets.json has no test preset of that name")
 two(other_preset)
 edit("${other_preset}" "${workflow}" "${list_line}" "        ctest --preset relwithdebinfo-linux-x86_64 -N -R '^clang_tidy_' | tail -1\n")
 check_two("a --preset that is not the matrix's" "${other_preset}" "a --preset argument is not the matrix's preset")
