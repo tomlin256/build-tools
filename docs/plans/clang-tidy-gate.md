@@ -348,4 +348,37 @@ What could go wrong:
 
 ## Outcome
 
-(filled in as the steps land)
+### Steps 1 to 4 (2026-12-14)
+
+- **Commits.** Step 1: fe3b4d3, and 6fd97e9, which makes `test_clang_tidy_module`'s file that is not a program on the
+  host's own filesystem, since on `ubuntu-dev`'s bind mount `access(X_OK)` reports every file as executable. Step 2:
+  21d06f0. Step 3: be46db7. Step 4: f3fd694. A read-only review of each step followed, and a fix of what it found:
+  addd60c (Step 2), 246b129 and 6951dda (Step 4), 400eb2d and 122d1aa (Steps 1 and 3). The Mac and `ubuntu-dev` pass
+  the full ctest at 122d1aa, 34 tests.
+- **Where the decisions changed.** Each change closes a defect that a review measured.
+  - D4 and D6: the functions are `build_tools_get_clang_tidy` and `build_tools_add_clang_tidy_tests`, after the
+    repository's rule, `build_tools_<verb>()`; the text above keeps the names it was approved with.
+  - D4: a true value of CMake (`ON`, `YES`, `TRUE`, `Y`, a number not zero) is refused as a false one is: on a
+    filesystem that ignores case, `TRUE` and `YES` found `/usr/bin/true` and `/usr/bin/yes`.
+  - D3: the SDK goes in by `--extra-arg-before`, so that a compile command's own `-isysroot` wins over it, as the
+    caller's arguments do.
+  - D6: the call is refused where the top level has not enabled testing, since ctest would never see its tests. It
+    takes `RESERVE <name>...`, names that no unit may take (flywheel-dag's `clang_tidy_headers_alone`). A unit is a
+    source with one of the tree's C++ extensions (`CMAKE_CXX_SOURCE_FILE_EXTENSIONS` less Objective-C's), which the
+    units check takes as `EXTENSIONS`; a relative generated source is the target's binary directory's, and a
+    `HEADER_FILE_ONLY` source is no unit. A `[`, `]` or `;` in a path is held through every list.
+  - D5: a fourth canary file, `canary_outside.hpp`, laid at `<tree>/clang_tidy_canary/outside/`. The own-header canary
+    fails where the filter admits it, since a filter that admits the tree through a directory above it (a tree below
+    `tests/`, with a filter that names `tests`) passed the own-header canary whatever `OWN_HEADER_DIR` was. Every
+    canary fails on a `clang-diagnostic-error`, and the canaries are copied again at each configure where they differ.
+  - D8: the workflow check also refuses an `if:` on the job or on a step that configures or runs ctest, an operator
+    after a run, `set +e`, `trap` and another shell, a folded or continued `run:`, a selector but the one `-R`, a second
+    `-D` or a `-U` of the option or of a `CONFIGURE_WITH` variable, a matrix key but `include:`, and a leg whose test
+    preset does not make no tests an error.
+  - D9: the config check also refuses a filter that admits the outside canary's place, `CompilationDatabase: None`, and
+    a `ClangTidy` key anywhere in `.clangd`; it matches headers under a made-up checkout, the same on both hosts.
+- **Cost.** The cases: `test_clang_tidy_module` 232, `test_clang_tidy_wiring` 141, `test_clang_tidy_units_fixtures` 51,
+  `test_clang_tidy_config_fixtures` 69, `test_clang_tidy_workflow_fixtures` 215, `test_one_copy` 47. They take 14 s of
+  the Mac's 55 s ctest; the wiring test, which configures its stubs, takes 6.5 s of them. Hand-made changes to scratch
+  copies: 139 of the module, the canaries and the wiring, 81 of the units check, 242 of the config and workflow checks.
+  Each fails a test but five, which change no result.
