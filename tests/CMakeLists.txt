@@ -231,6 +231,14 @@ add_test(NAME test_clang_tidy_module
         -DGENERATOR=${CMAKE_GENERATOR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_module.cmake)
 
+# checks/check_clang_tidy_units.cmake, over compile databases that the test writes in the layout that CMake writes, so that it needs
+# no clang-tidy and no compiler.
+add_test(NAME test_clang_tidy_units_fixtures
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/clang_tidy_units_fixtures
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_clang_tidy_units_fixtures.cmake)
+
 # checks/check_workflow_options.cmake, over checkouts and trees that the test writes: workflows, local actions and caches of its
 # own, each run with GITHUB_ACTIONS set or unset as the case takes it.
 add_test(NAME test_workflow_options_fixtures
