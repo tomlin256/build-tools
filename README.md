@@ -41,7 +41,7 @@ CMake 4.0 or later.
 From a checkout of build-tools, write a release into the project:
 
 ```bash
-cmake -DTAG=v0.5.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
+cmake -DTAG=v1.0.0 -DDEST=<project>/cmake/shared -P tools/vendor.cmake
 ```
 
 The copy is the tag's `VERSION`, `LICENSE`, `modules/` and `checks/`, whatever the checkout's working tree holds, with a
