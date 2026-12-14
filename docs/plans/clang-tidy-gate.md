@@ -353,8 +353,8 @@ What could go wrong:
 - **Commits.** Step 1: fe3b4d3, and 6fd97e9, which makes `test_clang_tidy_module`'s file that is not a program on the
   host's own filesystem, since on `ubuntu-dev`'s bind mount `access(X_OK)` reports every file as executable. Step 2:
   21d06f0. Step 3: be46db7. Step 4: f3fd694. A read-only review of each step followed, and a fix of what it found:
-  addd60c (Step 2), 246b129 and 6951dda (Step 4), 400eb2d and 122d1aa (Steps 1 and 3). The Mac and `ubuntu-dev` pass
-  the full ctest at 122d1aa, 34 tests.
+  addd60c (Step 2), 246b129 and 6951dda (Step 4), 400eb2d and 122d1aa (Steps 1 and 3). A second review, of the
+  module's fix, found more, fixed in aa8898f and 1497598.
 - **Where the decisions changed.** Each change closes a defect that a review measured.
   - D4 and D6: the functions are `build_tools_get_clang_tidy` and `build_tools_add_clang_tidy_tests`, after the
     repository's rule, `build_tools_<verb>()`; the text above keeps the names it was approved with.
@@ -366,7 +366,13 @@ What could go wrong:
     takes `RESERVE <name>...`, names that no unit may take (flywheel-dag's `clang_tidy_headers_alone`). A unit is a
     source with one of the tree's C++ extensions (`CMAKE_CXX_SOURCE_FILE_EXTENSIONS` less Objective-C's), which the
     units check takes as `EXTENSIONS`; a relative generated source is the target's binary directory's, and a
-    `HEADER_FILE_ONLY` source is no unit. A `[`, `]` or `;` in a path is held through every list.
+    `HEADER_FILE_ONLY` source is no unit. A `[`, `]` or `;` in a path is held through every list. The walk reads each
+    target's `INTERFACE_SOURCES` too, and a relative source that is `GENERATED` in its source directory is that
+    directory's. A unit's name in the family `clang_tidy_gate_` is refused as one in `clang_tidy_canary_` is, so that a
+    1.x release may add a fixed test of that family, and `RESERVE` refuses the gate's names and both families.
+  - D1: `clang_tidy_units` also refuses a source in a unit's place that the database compiles as C++ by an explicit
+    language option (`-x c++`, `/TP`, `/Tp`) and whose extension is none of the units': CMake writes that option only
+    where a project sets the source's `LANGUAGE`, which the walk cannot tell from the `LANGUAGE` that CMake derives.
   - D5: a fourth canary file, `canary_outside.hpp`, laid at `<tree>/clang_tidy_canary/outside/`. The own-header canary
     fails where the filter admits it, since a filter that admits the tree through a directory above it (a tree below
     `tests/`, with a filter that names `tests`) passed the own-header canary whatever `OWN_HEADER_DIR` was. Every
@@ -377,8 +383,23 @@ What could go wrong:
     preset does not make no tests an error.
   - D9: the config check also refuses a filter that admits the outside canary's place, `CompilationDatabase: None`, and
     a `ClangTidy` key anywhere in `.clangd`; it matches headers under a made-up checkout, the same on both hosts.
-- **Cost.** The cases: `test_clang_tidy_module` 232, `test_clang_tidy_wiring` 141, `test_clang_tidy_units_fixtures` 51,
-  `test_clang_tidy_config_fixtures` 69, `test_clang_tidy_workflow_fixtures` 215, `test_one_copy` 47. They take 14 s of
-  the Mac's 55 s ctest; the wiring test, which configures its stubs, takes 6.5 s of them. Hand-made changes to scratch
-  copies: 139 of the module, the canaries and the wiring, 81 of the units check, 242 of the config and workflow checks.
-  Each fails a test but five, which change no result.
+- **Cost.** The cases: `test_clang_tidy_module` 246, `test_clang_tidy_wiring` 146, `test_clang_tidy_units_fixtures` 54,
+  `test_clang_tidy_config_fixtures` 69, `test_clang_tidy_workflow_fixtures` 215, `test_one_copy` 47. They take 16 s of
+  the Mac's 62 s ctest; the wiring test, which configures its stubs, takes 8 s of them. Each fix came with a table of
+  hand-made changes to scratch copies, the earlier tables' changes run again over it: every change fails a test but
+  five, which change no result.
+
+### Step 5 (2026-12-14)
+
+- **Commits.** c675179: `BUILD_TOOLS_CLANG_TIDY`, `clang_tidy_gate`, `.github/workflows/clang-tidy.yml` and
+  `test_ci_clang_tidy`; 6972a6d: the root refuses the option where its tests are off (`test_clang_tidy_option`), and a
+  release runs both workflows on its tag. The workflow's first run, on c675179, passed. At 1497598 the full ctest passes
+  with the gate on, 37 tests, on the Mac with Homebrew's clang-tidy 23.1.7 and in `ubuntu-dev` with 23.1.6.
+- **The gate.** `clang_tidy_gate` configures 8 stubs with the tool and holds each `clang_tidy_` test's verdict by name
+  (104 cases, 4 s): a clean stub passes; a defect in a unit fails that unit's test; a filter that does not admit the own
+  header, no exclusion, a needed check off, and each canary copied without its defect fail the canary or the test that
+  they must. Its stubs sit in `${PROJECT_BINARY_DIR}/clang_tidy_gate`, since every other test's scratch is below
+  `tests/`, which their filter names: one case puts a stub below `tests/` and holds that the outside canary fails it.
+  Hand-made changes to scratch copies of the module and the canaries (the dependency canary laid outside `/tests/`, the
+  own-header canary expecting another finding, `--warnings-as-errors` dropped, each canary's defect taken out, each fail
+  regex narrowed) each fail it.
