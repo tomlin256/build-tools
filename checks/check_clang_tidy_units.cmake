@@ -29,13 +29,17 @@
 #     or a directory of EXCLUDE, or one whose extension is not one of EXTENSIONS.
 #
 # A file in a unit's place by the rule that the tree compiles as C++, and whose extension is not one of EXTENSIONS, fails too, each
-# named: one whose entry's command compiles it so by the explicit language option of GCC and Clang, its last -x or --language naming
-# c++, as -x c++, -xc++, --language=c++ or --language c++ each give it, with the command split into words as the host's shell splits
-# it. CMake writes that option only where a source's LANGUAGE is set. The gate takes C++ sources by their extension, so no test
-# checks such a file, and it wants one of EXTENSIONS. The walk of the targets stops the configure at such a source where it can read
-# its LANGUAGE, and this check holds the rest: a source of Objective-C's extensions, whose LANGUAGE reads CXX where CMake derives it
-# as well as where the project sets it, and a source that the walk cannot see. An entry whose command is not a string is read as
-# one without the option.
+# named: one whose entry compiles it so by an explicit language option, whatever the entry's form and the compiler. An entry's words
+# are the items of its "arguments", where it has them, as clang-tidy reads an entry, and else its "command", split into words as the
+# host's shell splits it; an entry with neither has none. GCC's and Clang's option is the last -x or --language naming c++, as -x
+# c++, -xc++, --language=c++ and --language c++ each give it. MSVC's and clang-cl's, each spelt with / or -, is the last of /TP and
+# /TC being /TP, or a /Tp that names the entry's own file, joined to it or apart, a relative one read from the entry's "directory";
+# a /Tc that names the file, with no /Tp, makes it C. CMake writes -x c++ only where a source's LANGUAGE is set, and /TP or -TP in
+# the command of each source that MSVC or clang-cl compiles as C++, so for a file of another extension where its LANGUAGE is CXX.
+# The gate takes C++ sources by their extension, so no test checks such a file, and it wants one of EXTENSIONS. The walk of the
+# targets stops the configure at such a source where it can read its LANGUAGE, and this check holds the rest: a source of
+# Objective-C's extensions, whose LANGUAGE reads CXX where CMake derives it as well as where the project sets it, and a source that
+# the walk cannot see.
 #
 # What it reads must be a database as CMake writes one. Anything else is refused before any unit is compared, naming the database
 # and, for an entry, its index, counted from 0: a file that is not there; text that is not JSON, with the parser's reason; a top
@@ -84,29 +88,95 @@ function(decode out text)
     set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
-# command_language(<out> <command>): sets <out> to the language that the last -x or --language of <command>, a compile command,
-# names, as GCC and Clang read their explicit language option, or to empty where it holds none. The command is split into words as
-# the host's shell splits it, so that the option inside a quoted word, or in a path that CMake quotes, is no option. Before the split
-# each \\, which the shell reads as one \ of a word, is written as a word, so that no word ends with a \, which would join it to the
-# next in the list of words, and so are each [ and ], which would join the words after it; the split writes each ; of a word as \;.
-function(command_language out command)
-    string(REPLACE "\\\\" "<backslash>" command "${command}")
-    string(REPLACE "[" "<lbracket>" command "${command}")
-    string(REPLACE "]" "<rbracket>" command "${command}")
-    separate_arguments(words NATIVE_COMMAND "${command}")
+# entry_words(<out> <json> <index>): sets <out> to the words of the compile command of entry <index> of <json>, a compile database,
+# each encoded: the items of its "arguments", where that is an array, as clang-tidy reads an entry, each item that is a string a
+# word as it is; else its "command", where that is a string, split into words as the host's shell splits it, so that the option
+# inside a quoted word, or in a path that CMake quotes, is no option; else none. Before the split each \\, which the shell reads as
+# one \ of a word, is written as a word, so that no word ends with a \, which would join it to the next in the list of words, and so
+# are each [ and ], which would join the words after it; the split writes each ; of a word as \;.
+function(entry_words out json index)
+    set(words "")
+    string(JSON type ERROR_VARIABLE problem TYPE "${json}" ${index} arguments)
+    if(problem STREQUAL "NOTFOUND" AND type STREQUAL "ARRAY")
+        string(JSON count LENGTH "${json}" ${index} arguments)
+        if(count GREATER 0)
+            math(EXPR last "${count} - 1")
+            foreach(item RANGE ${last})
+                string(JSON type TYPE "${json}" ${index} arguments ${item})
+                if(type STREQUAL "STRING")
+                    string(JSON word GET "${json}" ${index} arguments ${item})
+                    encode(word "${word}")
+                    list(APPEND words "${word}")
+                endif()
+            endforeach()
+        endif()
+    else()
+        string(JSON type ERROR_VARIABLE problem TYPE "${json}" ${index} command)
+        if(problem STREQUAL "NOTFOUND" AND type STREQUAL "STRING")
+            string(JSON command GET "${json}" ${index} command)
+            string(REPLACE "\\\\" "<backslash>" command "${command}")
+            string(REPLACE "[" "<lbracket>" command "${command}")
+            string(REPLACE "]" "<rbracket>" command "${command}")
+            separate_arguments(split NATIVE_COMMAND "${command}")
+            foreach(word IN LISTS split)
+                encode(word "${word}")
+                list(APPEND words "${word}")
+            endforeach()
+        endif()
+    endif()
+    set(${out} "${words}" PARENT_SCOPE)
+endfunction()
+
+# compiles_as_cxx(<out> <words> <file> <directory>): sets <out> to TRUE where <words>, the words of an entry's compile command,
+# compile <file>, the entry's absolute file, as C++ by an explicit language option, and to FALSE where they do not; <words>, <file>
+# and <directory>, the entry's "directory", are encoded. GCC's and Clang's option is the last -x or --language, which names the
+# language of each file: -x c++, -xc++, --language=c++ and --language c++ name C++. MSVC's and clang-cl's, each spelt with / or -,
+# are the last of /TP and /TC, which name C++ and C for each file, and /Tp and /Tc with a file, joined or apart, which name them for
+# that file, a relative one read from <directory>, whatever /TP and /TC say: a /Tp that names <file> makes it C++, and a /Tc that
+# names it, with no /Tp, makes it C.
+function(compiles_as_cxx out words file directory)
+    cmake_path(NORMAL_PATH file)
     set(language "")
-    set(takes_value FALSE)
+    set(each "")
+    set(named "")
+    set(takes "")
     foreach(word IN LISTS words)
-        if(takes_value)
+        set(kind "")
+        if(takes STREQUAL "x")
             set(language "${word}")
-            set(takes_value FALSE)
+        elseif(takes MATCHES "^[pc]$")
+            set(kind "${takes}")
+            set(path "${word}")
         elseif(word STREQUAL "-x" OR word STREQUAL "--language")
-            set(takes_value TRUE)
+            set(takes "x")
+            continue()
         elseif(word MATCHES "^(-x|--language=)(.*)$")
             set(language "${CMAKE_MATCH_2}")
+        elseif(word MATCHES "^[-/]T([PC])$")
+            set(each "${CMAKE_MATCH_1}")
+        elseif(word MATCHES "^[-/]T([pc])$")
+            set(takes "${CMAKE_MATCH_1}")
+            continue()
+        elseif(word MATCHES "^[-/]T([pc])(.+)$")
+            set(kind "${CMAKE_MATCH_1}")
+            set(path "${CMAKE_MATCH_2}")
+        endif()
+        set(takes "")
+        if(NOT kind STREQUAL "")
+            if(NOT IS_ABSOLUTE "${path}" AND NOT "${directory}" STREQUAL "")
+                set(path "${directory}/${path}")
+            endif()
+            cmake_path(NORMAL_PATH path)
+            if(path STREQUAL file AND NOT named STREQUAL "p")
+                set(named "${kind}")
+            endif()
         endif()
     endforeach()
-    set(${out} "${language}" PARENT_SCOPE)
+    if(named STREQUAL "p" OR (named STREQUAL "" AND (each STREQUAL "P" OR language STREQUAL "c++")))
+        set(${out} TRUE PARENT_SCOPE)
+    else()
+        set(${out} FALSE PARENT_SCOPE)
+    endif()
 endfunction()
 
 set(problems "")
@@ -184,7 +254,7 @@ if(NOT type STREQUAL "ARRAY")
 endif()
 
 # The file of each entry, as the entry gives it, encoded. CMake writes each as an absolute path. And in as_cxx, each file whose
-# extension is not one of EXTENSIONS and whose command names c++ by the explicit language option.
+# extension is not one of EXTENSIONS and whose entry compiles it as C++ by an explicit language option.
 string(JSON count LENGTH "${json}")
 set(files "")
 set(as_cxx "")
@@ -209,13 +279,15 @@ if(count GREATER 0)
             list(APPEND files "${file}")
             _build_tools_clang_tidy_extension(extension "${file}")
             if(NOT extension IN_LIST EXTENSIONS)
-                string(JSON command_type ERROR_VARIABLE command_problem TYPE "${json}" ${i} command)
-                if(command_problem STREQUAL "NOTFOUND" AND command_type STREQUAL "STRING")
-                    string(JSON command GET "${json}" ${i} command)
-                    command_language(language "${command}")
-                    if(language STREQUAL "c++")
-                        list(APPEND as_cxx "${file}")
-                    endif()
+                entry_words(words "${json}" ${i})
+                string(JSON directory ERROR_VARIABLE directory_problem GET "${json}" ${i} directory)
+                if(NOT directory_problem STREQUAL "NOTFOUND")
+                    set(directory "")
+                endif()
+                encode(directory "${directory}")
+                compiles_as_cxx(cxx "${words}" "${file}" "${directory}")
+                if(cxx)
+                    list(APPEND as_cxx "${file}")
                 endif()
             endif()
         endif()
@@ -292,9 +364,9 @@ if(NOT compiled_as_cxx STREQUAL "")
     list(JOIN compiled_as_cxx "\n    " shown)
     decode(shown "${shown}")
     list(JOIN EXTENSIONS ", ." kinds)
-    string(APPEND failures "\n  the compile database compiles files as C++ by the explicit language option, the -x c++ that CMake "
-                           "writes where a source's LANGUAGE is CXX, and their extensions are none of .${kinds}, so no test checks "
-                           "them: the gate takes C++ sources by their extension, so each of them wants one of those:\n    ${shown}")
+    string(APPEND failures "\n  the compile database compiles files as C++ by an explicit language option, as CMake does where a "
+                           "source's LANGUAGE is CXX, and their extensions are none of .${kinds}, so no test checks them: the gate "
+                           "takes C++ sources by their extension, so each of them wants one of those:\n    ${shown}")
 endif()
 if(NOT unbuilt STREQUAL "")
     list(JOIN unbuilt "\n    " shown)
