@@ -28,30 +28,34 @@
 #     Homebrew's, so that no leg is left without its tool.
 #   - The configure. Every cmake command that configures, which is each but cmake --build, --install, --open, -E, -P,
 #     --find-package, --version, --help, --list-presets and --system-information, turns the gate on with
-#     -D<OPTION_NAME>="$CLANG_TIDY" once, typed or not (-D<OPTION_NAME>:FILEPATH=) and in one word or two (-D <OPTION_NAME>=),
-#     and passes every argument of CONFIGURE_WITH, each a word of its own; it sets no variable of a -D argument of CONFIGURE_WITH
+#     -D<OPTION_NAME>="$CLANG_TIDY" once, typed or not (-D<OPTION_NAME>:FILEPATH=) and in one word or two (-D <OPTION_NAME>=), and
+#     passes every argument of CONFIGURE_WITH, each a word of its own; it sets no variable of a -D argument of CONFIGURE_WITH
 #     again, unsets neither them nor the option with a -U whose pattern matches their names, loads no cache script with -C, and
 #     passes no -Wno- argument, each of which can undo the rest. There is one at least. Without the option a leg selects no
 #     clang_tidy_ test, and without the strict flags a CMake warning cannot fail it.
-#   - The run. Every ctest command tests --preset ${{ matrix.preset }} and selects the gate's tests with one -R '^clang_tidy_'
-#     and nothing else: no -E, second -R, --tests-regex, -L, -LE, -I, -U, --rerun-failed, --out-of-date, --tests-from-file,
+#   - The run. Every ctest command tests --preset ${{ matrix.preset }} and selects the gate's tests with one -R '^clang_tidy_' and
+#     nothing else: no -E, second -R, --tests-regex, -L, -LE, -I, -U, --rerun-failed, --out-of-date, --tests-from-file,
 #     --exclude-from-file or fixture exclusion (-FA, -FS, -FC), in their long forms too; it names no other tree or presets
-#     (--test-dir, --build-dir, --presets-file), says no --no-tests and forwards nothing to the tests (--), and no line of the
-#     workflow names CTEST_NO_TESTS_ACTION, so that the test preset's own noTestsAction holds. One of them at least runs the
-#     tests; one that does not lists them (-N, --show-only, --print-labels), prints the version, the help or the presets, or runs
-#     a script or a dashboard (-S, -SP, -D, -T, -M, --build-and-test).
+#     (--test-dir, --build-dir, --presets-file), says no --no-tests but --no-tests=error, in one word, and forwards nothing to the
+#     tests (--), and no line of the workflow names CTEST_NO_TESTS_ACTION. One of them at least runs the tests; one that does not
+#     lists them (-N, --show-only, --print-labels), prints the version, the help or the presets, or runs a script or a dashboard
+#     (-S, -SP, -D, -T, -M, --build-and-test). A leg whose gate is off, as one whose tool is not written, selects no test, so each
+#     leg's test preset, as CMakePresets.json resolves it through its inherits (CMakeUserPresets.json aside), has the
+#     execution.noTestsAction error, or every ctest command that runs the tests says --no-tests=error; a preset of the chain that
+#     inherits one that CMakePresets.json does not hold, or one that inherits it, is refused.
 #   - What runs a run and fails with it. A run of the tests is a command of its own: no |, |&, ||, && or & follows it, where a
 #     pipe's status is its last command's, || and && go on past its failure and & leaves it in the background, and no && or ||
 #     comes before it, which can skip it, nor an exit or an exec of a program in its step, after which the shell runs no line. A
 #     step that runs them holds no compound command (if, case, for, select, while, until, a group in { } or ( ), a function) and
-#     no here-document, inside which a line that this check reads as a run might never run; no step that configures or runs
-#     ctest has an if:, and the job has none. The default shell, or shell: bash, runs every step, each of which stops at a
-#     failing command, so no shell: names another or gives bash arguments of its own; no command turns that off (set +e,
-#     set +o errexit, shopt -u -o errexit) or sets a trap; and no line says continue-on-error, || true or || :.
-#   - The legs. The job runs on ${{ matrix.os }}; the matrix's legs, its os: and preset: values paired in order, are exactly LEGS,
-#     each once, in any order; each preset is the name of a configure preset and of a test preset of CMakePresets.json; and every
-#     --preset says ${{ matrix.preset }}, a word of its own in quotes or not, after a space or an =, so that the tree that is
-#     configured is the tree that is tested.
+#     no here-document, inside which a line that this check reads as a run might never run; no step that configures or runs ctest
+#     has an if:, and the job has none. The default shell, or shell: bash, runs every step, each of which stops at a failing
+#     command, so no shell: names another or gives bash arguments of its own; no command turns that off (set +e, set +o errexit,
+#     shopt -u -o errexit) or sets a trap; and no line says continue-on-error, || true or || :.
+#   - The legs. The job runs on ${{ matrix.os }}; the matrix holds include: alone, a block below its key, one leg to each of its
+#     items, where exclude: leaves legs out and any other key makes a leg of each of its values with each of the others'; the
+#     matrix's legs, its os: and preset: values paired in order, are exactly LEGS, each once, in any order; each preset is the
+#     name of a configure preset and of a test preset of CMakePresets.json; and every --preset says ${{ matrix.preset }}, a word
+#     of its own in quotes or not, after a space or an =, so that the tree that is configured is the tree that is tested.
 #
 # It reads the workflow's YAML so far as to find each step and the text that its run: gives the shell, a CR alone and one before a
 # line feed each a line break, as YAML reads them. A line whose first character other than a space or a tab is # is a comment,
@@ -394,6 +398,8 @@ set(block_col -1)
 set(block_kind "")
 set(block_indent -1)
 set(run_col -1)
+set(matrix_col -1)
+set(matrix_key_col -1)
 foreach(line IN LISTS raw_lines)
     if(line MATCHES "^[ \t]*$")
         # A blank line inside a step's run: | is an empty line of its shell, which ends a command that a \ carries on to it.
@@ -482,6 +488,32 @@ foreach(line IN LISTS raw_lines)
     string(REGEX REPLACE "^\"(.*)\"$" "\\1" unquoted "${unquoted}")
     string(REGEX REPLACE "^'(.*)'$" "\\1" unquoted "${unquoted}")
     shown(text "${line}")
+
+    # A matrix holds include: alone, a block below its key, one leg to each item: its keys are the key lines below it at the
+    # first one's column.
+    if(matrix_col GREATER_EQUAL 0)
+        if(key_col GREATER matrix_col)
+            if(matrix_key_col LESS 0)
+                set(matrix_key_col ${key_col})
+            endif()
+            if(key_col EQUAL matrix_key_col AND NOT key STREQUAL "include")
+                string(APPEND failures "\n  the matrix has ${key}:, and holds include: alone, one leg to each of its items: exclude: "
+                                       "leaves legs out, and any other key makes a leg of each of its values with each of the "
+                                       "others', legs that LEGS does not name:\n      ${text}")
+            endif()
+        else()
+            set(matrix_col -1)
+        endif()
+    endif()
+    if(key STREQUAL "matrix")
+        set(matrix_col ${key_col})
+        set(matrix_key_col -1)
+        if(NOT value STREQUAL "")
+            string(APPEND failures "\n  the matrix is written on its key's line, where this check does not read its legs: write it "
+                                   "as a block below its key that holds include: alone:\n      ${text}")
+        endif()
+    endif()
+
     if(NOT key STREQUAL "run")
         list(APPEND yaml_lines "${code}")
     endif()
@@ -567,6 +599,7 @@ set(brew_writes 0)
 set(configures 0)
 set(ctests 0)
 set(runs 0)
+set(failing_empty_runs 0)
 if(steps GREATER 0)
     foreach(step RANGE 1 ${steps})
         shell_lines(logical "${step_${step}_run}")
@@ -802,6 +835,7 @@ if(steps GREATER 0)
                 set(others "")
                 set(elsewhere "")
                 set(no_run FALSE)
+                set(no_tests_error FALSE)
                 set(on_preset FALSE)
                 set(previous "")
                 foreach(word IN LISTS args)
@@ -820,6 +854,8 @@ if(steps GREATER 0)
                         math(EXPR regexes "${regexes} + 1")
                     elseif(word MATCHES "${ctest_selectors}")
                         list(APPEND others "${word}")
+                    elseif(word STREQUAL "--no-tests=error")
+                        set(no_tests_error TRUE)
                     elseif(word MATCHES "^(--test-dir|--build-dir|--presets-file|--no-tests)(=.*)?$" OR word STREQUAL "--")
                         list(APPEND elsewhere "${word}")
                     elseif(word MATCHES "${ctest_no_runs}")
@@ -841,8 +877,8 @@ if(steps GREATER 0)
                 if(NOT elsewhere STREQUAL "")
                     string(REPLACE ";" ", " elsewhere_text "${elsewhere}")
                     string(APPEND failures "\n  a ctest command says ${elsewhere_text}, which names another tree or presets than the "
-                                           "matrix's preset, sets what an empty selection does, or changes what every test runs:\n"
-                                           "      ${text}")
+                                           "matrix's preset, sets what an empty selection does otherwise than --no-tests=error, in "
+                                           "one word, or changes what every test runs:\n      ${text}")
                 endif()
                 if(NOT on_preset)
                     string(APPEND failures "\n  a ctest command does not test the matrix's preset with --preset \${{ matrix.preset }}:"
@@ -851,6 +887,9 @@ if(steps GREATER 0)
                 if(NOT no_run)
                     math(EXPR runs "${runs} + 1")
                     set(step_runs TRUE)
+                    if(no_tests_error)
+                        math(EXPR failing_empty_runs "${failing_empty_runs} + 1")
+                    endif()
                     if(after MATCHES "^[|]&?$")
                         string(APPEND failures "\n  a run of the tests is piped, and a pipe's status is its last command's, so a "
                                                "failing run would pass:\n      ${text}")
@@ -1040,7 +1079,8 @@ if(NOT matrix_legs STREQUAL "")
     endforeach()
 endif()
 
-# Each preset of LEGS and of the matrix is a configure preset and a test preset.
+# Each preset of LEGS and of the matrix is a configure preset and a test preset. test_names is the test presets' names in their
+# order, so that a name's place in it is its preset's index in testPresets; an unnamed one's is the ...-NOTFOUND of string(JSON).
 set(presets "")
 foreach(leg IN LISTS legs)
     string(REGEX REPLACE "^[^:]*:" "" preset "${leg}")
@@ -1049,6 +1089,7 @@ endforeach()
 list(APPEND presets ${matrix_presets})
 list(REMOVE_DUPLICATES presets)
 file(READ "${SOURCE_DIR}/CMakePresets.json" presets_json)
+set(test_names "")
 foreach(section IN ITEMS configurePresets testPresets)
     string(JSON entries ERROR_VARIABLE problem LENGTH "${presets_json}" ${section})
     if(problem)
@@ -1060,10 +1101,11 @@ foreach(section IN ITEMS configurePresets testPresets)
         math(EXPR last "${entries} - 1")
         foreach(i RANGE ${last})
             string(JSON name ERROR_VARIABLE problem GET "${presets_json}" ${section} ${i} name)
-            if(NOT problem)
-                list(APPEND names "${name}")
-            endif()
+            list(APPEND names "${name}")
         endforeach()
+    endif()
+    if(section STREQUAL "testPresets")
+        set(test_names "${names}")
     endif()
     foreach(preset IN LISTS presets)
         if(NOT preset IN_LIST names)
@@ -1071,6 +1113,88 @@ foreach(section IN ITEMS configurePresets testPresets)
             string(APPEND failures "\n  the preset '${preset_text}' is not the name of any of CMakePresets.json's ${section}")
         endif()
     endforeach()
+endforeach()
+
+# no_tests_action(<preset> <chain> <out>): the noTestsAction of the test preset <preset> as CMake resolves it: its execution's own,
+# or else the first that a preset of its inherits resolves to, in their order. <chain> is the presets that inherit it on the way to
+# it. Sets <out>, empty where no preset of the chain sets one; <out>_from, the preset that sets it; and <out>_problem, where a
+# preset of the chain inherits one that is no test preset of CMakePresets.json, or one that inherits it, which CMake refuses.
+function(no_tests_action preset chain out)
+    set(${out} "" PARENT_SCOPE)
+    set(${out}_from "" PARENT_SCOPE)
+    set(${out}_problem "" PARENT_SCOPE)
+    list(FIND chain "${preset}" seen)
+    list(APPEND chain "${preset}")
+    if(NOT seen EQUAL -1)
+        string(REPLACE ";" " -> " chain_text "${chain}")
+        set(${out}_problem "its inherits come back to '${preset}' (${chain_text}), which CMake refuses" PARENT_SCOPE)
+        return()
+    endif()
+    list(FIND test_names "${preset}" index)
+    if(index EQUAL -1)
+        list(GET chain -2 child)
+        string(CONCAT problem "'${child}' inherits '${preset}', and CMakePresets.json has no test preset of that name, "
+                              "which CMake refuses (CMakeUserPresets.json aside)")
+        set(${out}_problem "${problem}" PARENT_SCOPE)
+        return()
+    endif()
+    set(action "")
+    set(from "")
+    string(JSON own ERROR_VARIABLE unset GET "${presets_json}" testPresets ${index} execution noTestsAction)
+    if(NOT unset)
+        set(action "${own}")
+        set(from "${preset}")
+    endif()
+    set(parents "")
+    string(JSON kind ERROR_VARIABLE none TYPE "${presets_json}" testPresets ${index} inherits)
+    if(kind STREQUAL "STRING")
+        string(JSON parents GET "${presets_json}" testPresets ${index} inherits)
+    elseif(kind STREQUAL "ARRAY")
+        string(JSON count LENGTH "${presets_json}" testPresets ${index} inherits)
+        if(count GREATER 0)
+            math(EXPR last "${count} - 1")
+            foreach(i RANGE ${last})
+                string(JSON parent GET "${presets_json}" testPresets ${index} inherits ${i})
+                list(APPEND parents "${parent}")
+            endforeach()
+        endif()
+    endif()
+    foreach(parent IN LISTS parents)
+        no_tests_action("${parent}" "${chain}" inherited)
+        if(NOT inherited_problem STREQUAL "")
+            set(${out}_problem "${inherited_problem}" PARENT_SCOPE)
+            return()
+        endif()
+        if(from STREQUAL "" AND NOT inherited_from STREQUAL "")
+            set(action "${inherited}")
+            set(from "${inherited_from}")
+        endif()
+    endforeach()
+    set(${out} "${action}" PARENT_SCOPE)
+    set(${out}_from "${from}" PARENT_SCOPE)
+endfunction()
+
+# A leg whose gate is off selects no test, so each leg's test preset makes a run that selects none fail, or every run of the tests
+# does with --no-tests=error.
+foreach(preset IN LISTS presets)
+    if(NOT preset IN_LIST test_names)
+        continue()
+    endif()
+    no_tests_action("${preset}" "" action)
+    shown(preset_text "${preset}")
+    if(NOT action_problem STREQUAL "")
+        string(APPEND failures "\n  the test preset '${preset_text}' cannot be read through its inherits: ${action_problem}")
+    elseif(NOT action STREQUAL "error" AND failing_empty_runs LESS runs)
+        if(action_from STREQUAL "")
+            set(action_text "no preset of its inherits sets noTestsAction")
+        else()
+            set(action_text "its noTestsAction is '${action}', set by '${action_from}'")
+        endif()
+        string(APPEND failures "\n  the test preset '${preset_text}' lets a run that selects no test pass (${action_text}), so that a "
+                               "leg whose gate is off passes: set \"noTestsAction\": \"error\" in the execution of it or of a "
+                               "preset that it inherits, or pass --no-tests=error to every ctest command that runs the tests "
+                               "(${failing_empty_runs} of ${runs} do)")
+    endif()
 endforeach()
 
 # Every --preset is the matrix's, as a word of its own, in quotes or not, so that what is configured is what is tested.
@@ -1113,8 +1237,9 @@ set(run_word run)
 if(runs EQUAL 1)
     set(run_word runs)
 endif()
-message(STATUS "the clang-tidy workflow runs LLVM ${MAJOR} on ${leg_count} ${leg_word} (${legs_text}), with the gate on${with_text}; its "
-               "${ctests} ${ctest_word} test the matrix's preset and select only clang_tidy_ tests, and ${runs} of them ${run_word} "
-               "them, each a command of its own after no exit or exec, in a step with no if:, no compound command and no "
-               "here-document, which bash runs with -e; the job has no if:, no line says continue-on-error, || true, || : or "
-               "CTEST_NO_TESTS_ACTION, and no command turns -e off or sets a trap")
+message(STATUS "the clang-tidy workflow runs LLVM ${MAJOR} on ${leg_count} ${leg_word} (${legs_text}) of a matrix that holds include: "
+               "alone, with the gate on${with_text}; its ${ctests} ${ctest_word} test the matrix's preset and select only "
+               "clang_tidy_ tests, and ${runs} of them ${run_word} them, each a command of its own after no exit or exec, which "
+               "fails where it selects no test, in a step with no if:, no compound command and no here-document, which bash runs "
+               "with -e; the job has no if:, no line says continue-on-error, || true, || : or CTEST_NO_TESTS_ACTION, and no "
+               "command turns -e off or sets a trap")
