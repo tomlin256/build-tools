@@ -7,31 +7,33 @@
 #
 # It writes build trees, each a compile_commands.json in the layout that CMake writes, below a checkout of its own whose path holds a
 # space, under a new directory of SCRATCH_DIR each run, and runs SOURCE_DIR/checks/check_clang_tidy_units.cmake over each as a
-# child, as the gate's clang_tidy_units test runs it, each list whole in one argument. The units are invented: the check reads the
-# database and never the files. It needs no clang-tidy, no compiler and no build.
+# child, as the gate's clang_tidy_units test runs it, each list whole in one argument, with EXTENSIONS the extensions that the gate
+# passes where CMake 4 makes them, unless a case gives its own. The units are invented: the check reads the database and never the
+# files. It needs no clang-tidy, no compiler and no build.
 #
 # What it holds:
 #
 #   - accepts, saying how many units it compared: two units, beside a dependency's source below a _deps, a source generated in the
 #     tree, a file outside the root and one unit in three entries; one unit, as one; a registered path with a dot-dot segment, one
 #     with a doubled separator and one with a dot segment, each the unit that it names; the registered units in another order;
-#     entries spelt with dot segments, each the unit that it names; and a unit below each of two directories of EXCLUDE, which
-#     nothing registered;
+#     entries spelt with dot segments, each the unit that it names; a unit below each of two directories of EXCLUDE, which
+#     nothing registered; and units of the extensions c++ and CPP, which EXTENSIONS holds;
 #   - refuses, naming the units and no other: a unit of the database that is not registered, with the causes, and two; nothing
 #     registered, which names every unit; a registered unit that the database does not list, with the causes and their remedies,
 #     and two of a unity build, whose database lists the batch that holds them; both at once; a registered header, a file outside
 #     the root, one below the tree and one below a _deps, each of which the database lists, as no units of the gate; and a
-#     registered unit below a directory of EXCLUDE, which the database lists with a dot segment, as no unit of the gate;
+#     registered unit below a directory of EXCLUDE, which the database lists with a dot segment, as no unit of the gate; and a
+#     registered .cc file, which the database lists, as no unit where EXTENSIONS holds cpp alone;
 #   - refuses as the gate's rule does: an empty database, with a unit registered and with none, and a directory of EXCLUDE that is
 #     not below the root;
 #   - refuses, naming the database and, for an entry, its index, and comparing nothing: no database, with the remedy; text that is
 #     not JSON, with the parser's reason and no guess at its top level; an object, a string and a number; an entry with no file;
 #     and in one database an entry that is not an object and files that are null, a number, a boolean, an array, an object, empty
 #     and a relative path, every one named in one run;
-#   - refuses, naming each parameter and the usage, and comparing nothing: no arguments, no SOURCE_DIR, BUILD_DIR or REGISTERED,
-#     an empty SOURCE_DIR or BUILD_DIR, a relative SOURCE_DIR and a relative BUILD_DIR, and an empty EXCLUDE; and items of
-#     REGISTERED, each named with its index: a unit twice, in one spelling and in two, an empty item, a relative one, which is not
-#     taken as below the root, and every one of those in one run;
+#   - refuses, naming each parameter and the usage, and comparing nothing: no arguments, no SOURCE_DIR, BUILD_DIR, REGISTERED or
+#     EXTENSIONS, an empty SOURCE_DIR, BUILD_DIR or EXTENSIONS, a relative SOURCE_DIR and a relative BUILD_DIR, and an empty
+#     EXCLUDE; and items of REGISTERED, each named with its index: a unit twice, in one spelling and in two, an empty item, a
+#     relative one, which is not taken as below the root, and every one of those in one run;
 #   - takes a path that holds a character that a CMake list gives meaning to as one item: it accepts units beside one below a
 #     directory that opens a bracket, as many as there are; units below directories that open and close a bracket, beside a file
 #     whose name ends in a backslash, with a directory of EXCLUDE that opens a bracket; and a checkout whose path opens a bracket.
@@ -97,18 +99,30 @@ function(database name)
 endfunction()
 
 # run_case(<label> <want> <needles> [<argument>...]): runs the check with each <argument> passed whole, a list among them, and
-# requires <want>, PASS for an exit of 0 or FAIL for any other, and an output that says each of <needles>, a list, and does not say
-# a needle that starts with !. The output and the error output are read as one, with each run of white space as one space, as CMake
-# wraps the lines of an error. Each argument reaches the child in a bracket argument of a call that cmake_language(EVAL) runs, so
-# that a ; in it splits nothing. The needles are split with each [ and ] written as a word, so that a path that holds one is one
-# needle, and <semicolon> in a needle is a ;.
+# -DEXTENSIONS=${extensions} after them where a case has arguments and none of them is an EXTENSIONS, or NO_EXTENSIONS, which is
+# not passed; and requires <want>, PASS for an exit of 0 or FAIL for any other, and an output that says each of <needles>, a list,
+# and does not say a needle that starts with !. The output and the error output are read as one, with each run of white space as
+# one space, as CMake wraps the lines of an error. Each argument reaches the child in a bracket argument of a call that
+# cmake_language(EVAL) runs, so that a ; in it splits nothing. The needles are split with each [ and ] written as a word, so that a
+# path that holds one is one needle, and <semicolon> in a needle is a ;.
 function(run_case label want needles)
     set(call "execute_process(COMMAND [==[${CMAKE_COMMAND}]==]")
     if(ARGC GREATER 3)
+        set(given FALSE)
         math(EXPR last "${ARGC} - 1")
         foreach(i RANGE 3 ${last})
+            if("${ARGV${i}}" STREQUAL "NO_EXTENSIONS")
+                set(given TRUE)
+                continue()
+            endif()
+            if("${ARGV${i}}" MATCHES "^-DEXTENSIONS=")
+                set(given TRUE)
+            endif()
             string(APPEND call " [==[${ARGV${i}}]==]")
         endforeach()
+        if(NOT given)
+            string(APPEND call " [==[-DEXTENSIONS=${extensions}]==]")
+        endif()
     endif()
     string(APPEND call " -P [==[${script}]==] RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)")
     cmake_language(EVAL CODE "${call}")
@@ -141,6 +155,8 @@ function(run_case label want needles)
     set(failures "${failures}" PARENT_SCOPE)
 endfunction()
 
+# The extensions of the units that the gate passes where CMake 4 makes CMAKE_CXX_SOURCE_FILE_EXTENSIONS: its list less m, mm and M.
+set(extensions "C;c++;cc;cpp;cxx;mpp;CPP;ixx;cppm;ccm;cxxm;c++m")
 set(unit_a "${root}/tests/unit_a.cpp")
 set(unit_b "${root}/tests/unit_b.cpp")
 set(unit_c "${root}/examples/unit_c.cpp")
@@ -191,6 +207,9 @@ database(excluded "${unit_a}" "${canary}" "${unit_b}" "${sanitizer_canary}")
 run_case("a unit below each of two directories of EXCLUDE, which nothing registered" PASS "${two}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${excluded}" "-DREGISTERED=${unit_a};${unit_b}"
          "-DEXCLUDE=${canaries};${sanitizer_canaries}")
+database(other_extensions "${root}/tests/u.c++" "${root}/tests/v.CPP" "${root}/tests/w.c" "${root}/tests/x.mm")
+run_case("units of the extensions c++ and CPP, which EXTENSIONS holds, beside a C file and an Objective-C++ file" PASS "${two}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${other_extensions}" "-DREGISTERED=${root}/tests/u.c++;${root}/tests/v.CPP")
 
 # ── refuses, naming the units ────────────────────────────────────────────────
 database(unregistered "${unit_a}" "${unit_b}" "${unit_c}")
@@ -230,10 +249,14 @@ run_case("a registered unit below a directory of EXCLUDE, which the database lis
          "${left_out_text};${canary};!${sanitizer_canary};!${unregistered_text};!${unlisted_text}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${left_out}" "-DREGISTERED=${unit_a};${unit_b};${canary}"
          "-DEXCLUDE=${canaries};${sanitizer_canaries}")
+database(cc "${unit_a}" "${root}/tests/unit_d.cc")
+run_case("a registered .cc file, which the database lists, is named as no unit where EXTENSIONS holds cpp alone" FAIL
+         "${left_out_text};or with an extension that is not one of EXTENSIONS;${root}/tests/unit_d.cc;!${unit_a};!${unregistered_text};!${unlisted_text}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${cc}" "-DREGISTERED=${unit_a};${root}/tests/unit_d.cc" "-DEXTENSIONS=cpp")
 
 # ── refuses as the gate's rule does ──────────────────────────────────────────
 database(empty)
-set(no_unit "the clang-tidy gate cannot list the units of ${empty}/compile_commands.json: found no .cpp, .cc or .cxx source under ${root} among 0")
+set(no_unit "the clang-tidy gate cannot list the units of ${empty}/compile_commands.json: found no C++ source under ${root} among 0 candidate(s)")
 run_case("an empty database" FAIL "${no_unit}" "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${empty}" "-DREGISTERED=${unit_a}")
 run_case("an empty database and nothing registered" FAIL "${no_unit}"
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${empty}" "-DREGISTERED=")
@@ -283,7 +306,12 @@ run_case("an entry that is no object, and files that are null, a number, a boole
          "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${malformed}" "-DREGISTERED=${unit_a};${unit_b}")
 
 # ── the parameters, refused with the usage ───────────────────────────────────
-run_case("no arguments" FAIL "SOURCE_DIR is not set or is empty;BUILD_DIR is not set or is empty;REGISTERED is not set;${usage}")
+run_case("no arguments" FAIL
+         "SOURCE_DIR is not set or is empty;BUILD_DIR is not set or is empty;REGISTERED is not set;EXTENSIONS is not set or is empty;${usage}")
+run_case("no EXTENSIONS" FAIL "EXTENSIONS is not set or is empty;${usage};!SOURCE_DIR is not set;!REGISTERED is not set;${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}" NO_EXTENSIONS)
+run_case("an empty EXTENSIONS" FAIL "EXTENSIONS is not set or is empty;${usage};${not_compared}"
+         "-DSOURCE_DIR=${root}" "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}" "-DEXTENSIONS=")
 run_case("no SOURCE_DIR" FAIL "SOURCE_DIR is not set or is empty;${usage};!BUILD_DIR is not set;!REGISTERED is not set"
          "-DBUILD_DIR=${accepted}" "-DREGISTERED=${unit_a};${unit_b}")
 run_case("no BUILD_DIR" FAIL "BUILD_DIR is not set or is empty;${usage};!SOURCE_DIR is not set;!REGISTERED is not set"

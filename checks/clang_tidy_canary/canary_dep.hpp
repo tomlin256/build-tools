@@ -9,7 +9,7 @@
 
 // canary_dep.hpp — the header of the clang-tidy gate's canaries whose defect clang-tidy must not report.
 //
-// build_tools_clang_tidy_add_tests lays it at _deps/canary-src/tests/ below the build tree, where a fetched dependency's tests
+// build_tools_add_clang_tidy_tests lays it at _deps/canary-src/tests/ below the build tree, where a fetched dependency's tests
 // sit. A header filter that admits a project's tests admits that path, so only ExcludeHeaderFilterRegex: '/_deps/' of
 // .clang-tidy keeps its defect out: clang_tidy_canary_dependency_header fails where it is reported. See canary.cpp.
 

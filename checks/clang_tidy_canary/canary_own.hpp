@@ -9,9 +9,9 @@
 
 // canary_own.hpp — the header of the clang-tidy gate's canaries whose defect clang-tidy must report.
 //
-// build_tools_clang_tidy_add_tests lays it at include/<OWN_HEADER_DIR>/ below the build tree, the path of the project's own
+// build_tools_add_clang_tidy_tests lays it at include/<OWN_HEADER_DIR>/ below the build tree, the path of the project's own
 // headers, which the header filter of .clang-tidy admits: clang_tidy_canary_own_header passes only where its defect is reported,
-// as an error, at that path. See canary.cpp.
+// as an error, at that path, and the same defect of canary_outside.hpp is not. See canary.cpp.
 
 #pragma once
 

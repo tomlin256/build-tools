@@ -3,7 +3,8 @@
 #
 # Run by the gate's clang_tidy_units test, which build_tools_clang_tidy_add_tests registers, as
 #
-#   cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> "-DREGISTERED=<unit>;..." ["-DEXCLUDE=<dir>;..."] -P check_clang_tidy_units.cmake
+#   cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> "-DREGISTERED=<unit>;..." "-DEXTENSIONS=<extension>;..." ["-DEXCLUDE=<dir>;..."]
+#         -P check_clang_tidy_units.cmake
 #
 # The gate registers a test for each unit among the sources of the targets that exist at its call. clang-tidy takes a unit's flags
 # from the tree's compile_commands.json, and analyses a file that the database does not list with flags guessed from its
@@ -14,9 +15,9 @@
 # gate that checks fewer files than the tree builds passes all the same, so this holds the two to each other. It reads
 # BUILD_DIR/compile_commands.json and takes the units among the files of its entries by the gate's own rule,
 # _build_tools_clang_tidy_select of modules/build_tools_clang_tidy.cmake in the copy of build-tools that holds this script, with
-# SOURCE_DIR as the root, BUILD_DIR as the build tree and the directories of EXCLUDE left out. Those units and REGISTERED must be
-# the same, each path normalised, so that one with a dot segment or a doubled separator is the file that it names, and each
-# difference fails, naming its units:
+# SOURCE_DIR as the root, BUILD_DIR as the build tree, EXTENSIONS as the extensions of the units and the directories of EXCLUDE
+# left out. Those units and REGISTERED must be the same, each path normalised, so that one with a dot segment or a doubled
+# separator is the file that it names, and each difference fails, naming its units:
 #
 #   - a unit of the database that is not registered: a source of a target made, or given to a target by target_sources, after
 #     build_tools_clang_tidy_add_tests in the root CMakeLists.txt, or a source inside a generator expression, which the walk of the
@@ -25,7 +26,7 @@
 #     target made before CMAKE_EXPORT_COMPILE_COMMANDS is set, a source of a unity build, or a source that no target compiles,
 #     whose flags clang-tidy would guess;
 #   - a registered file that the database lists and that is no unit by the rule: one outside SOURCE_DIR, below BUILD_DIR, a _deps
-#     or a directory of EXCLUDE, or one that is not a .cpp, .cc or .cxx file.
+#     or a directory of EXCLUDE, or one whose extension is not one of EXTENSIONS.
 #
 # What it reads must be a database as CMake writes one. Anything else is refused before any unit is compared, naming the database
 # and, for an entry, its index, counted from 0: a file that is not there; text that is not JSON, with the parser's reason; a top
@@ -36,21 +37,22 @@
 #
 # The gate passes each path absolute and each list whole in one argument: SOURCE_DIR is the project's root and BUILD_DIR its tree;
 # REGISTERED holds the units that the gate registered, each once, and may be empty, so that a gate that registered nothing fails
-# here, naming every unit; EXCLUDE holds the directories that the call leaves out, and is given only where it leaves one out. Each
-# of REGISTERED and EXCLUDE splits at every ;, and a path may hold any other character, a [ or a ] among them. Refused before the
-# module or the database is read, each named, every one in one run, with the usage: a missing SOURCE_DIR, BUILD_DIR or
-# REGISTERED; a SOURCE_DIR or BUILD_DIR that is empty or is not an absolute path; an item of REGISTERED that is empty, that is not
-# an absolute path, or that names a file that an item before it names, with the index of each, counted from 0; and an empty
-# EXCLUDE. A copy of build-tools that holds this script and no module of the gate is refused, naming the module. A pass says how
-# many units it compared. It needs no clang-tidy and no build.
+# here, naming every unit; EXTENSIONS holds the extensions of the units, each without its dot, as CMake matches them, with case:
+# the tree's CMAKE_CXX_SOURCE_FILE_EXTENSIONS less Objective-C's; EXCLUDE holds the directories that the call leaves out, and is
+# given only where it leaves one out. Each of REGISTERED and EXCLUDE splits at every ;, and a path may hold any other character, a
+# [ or a ] among them. Refused before the module or the database is read, each named, every one in one run, with the usage: a
+# missing SOURCE_DIR, BUILD_DIR or REGISTERED; a missing or empty EXTENSIONS; a SOURCE_DIR or BUILD_DIR that is empty or is not
+# an absolute path; an item of REGISTERED that is empty, that is not an absolute path, or that names a file that an item before it
+# names, with the index of each, counted from 0; and an empty EXCLUDE. A copy of build-tools that holds this script and no module
+# of the gate is refused, naming the module. A pass says how many units it compared. It needs no clang-tidy and no build.
 #
 # BUILD_DIR is a parameter so that a tree that a test writes, with a defect made by hand, can be read in a project's tree's place
 # and must fail here.
 
 cmake_minimum_required(VERSION 4.0)
 
-string(CONCAT usage "usage: cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> \"-DREGISTERED=<unit>;...\" [\"-DEXCLUDE=<dir>;...\"] "
-                    "-P check_clang_tidy_units.cmake")
+string(CONCAT usage "usage: cmake -DSOURCE_DIR=<root> -DBUILD_DIR=<tree> \"-DREGISTERED=<unit>;...\" "
+                    "\"-DEXTENSIONS=<extension>;...\" [\"-DEXCLUDE=<dir>;...\"] -P check_clang_tidy_units.cmake")
 
 # encode(<out> <text> [ITEMS]) and decode(<out> <text>): the characters that a CMake list gives meaning to, written as words and
 # back, so that a path can be an item of a list. CMake reads \; as a ; within an item, and a ; splits a list only where the text
@@ -111,6 +113,9 @@ else()
         endif()
         math(EXPR index "${index} + 1")
     endforeach()
+endif()
+if("${EXTENSIONS}" STREQUAL "")
+    string(APPEND problems "EXTENSIONS is not set or is empty: name the extensions of the units, as the gate passes them\n")
 endif()
 if(DEFINED EXCLUDE AND "${EXCLUDE}" STREQUAL "")
     string(APPEND problems "EXCLUDE is empty: name the directories that the gate leaves out, or leave EXCLUDE out\n")
@@ -180,7 +185,7 @@ endif()
 encode(root "${SOURCE_DIR}")
 encode(tree "${BUILD_DIR}")
 encode(exclude "${EXCLUDE}" ITEMS)
-_build_tools_clang_tidy_select(compiled problem "${root}" "${tree}" "${files}" "${exclude}")
+_build_tools_clang_tidy_select(compiled problem "${root}" "${tree}" "${files}" "${exclude}" "${EXTENSIONS}" "")
 if(NOT "${problem}" STREQUAL "")
     decode(problem "${problem}")
     message(FATAL_ERROR "the clang-tidy gate cannot list the units of ${database}: ${problem}")
@@ -235,8 +240,8 @@ if(NOT left_out STREQUAL "")
     list(JOIN left_out "\n    " shown)
     decode(shown "${shown}")
     string(APPEND failures "\n  files were registered that the compile database lists and that are no units of the gate: outside "
-                           "${SOURCE_DIR}, below ${BUILD_DIR}, a _deps or a directory of EXCLUDE, or not a .cpp, .cc or .cxx "
-                           "file:\n    ${shown}")
+                           "${SOURCE_DIR}, below ${BUILD_DIR}, a _deps or a directory of EXCLUDE, or with an extension that is not "
+                           "one of EXTENSIONS:\n    ${shown}")
 endif()
 if(NOT failures STREQUAL "")
     message(FATAL_ERROR "the clang-tidy units are not the units of ${database}:${failures}")
