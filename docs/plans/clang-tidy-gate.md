@@ -1,6 +1,6 @@
 # The clang-tidy gate: one copy, in build-tools
 
-**Status: Approved (2026-12-09).**
+**Status: Done (2026-12-15).** Approved on 2026-12-09.
 
 Closes [build-tools#5](https://github.com/tomlin256/build-tools/issues/5).
 
@@ -403,3 +403,27 @@ What could go wrong:
   Hand-made changes to scratch copies of the module and the canaries (the dependency canary laid outside `/tests/`, the
   own-header canary expecting another finding, `--warnings-as-errors` dropped, each canary's defect taken out, each fail
   regex narrowed) each fail it.
+
+### Steps 6 to 9 (2026-12-15)
+
+- **The rehearsal** ran in the takes' own places rather than in scratch copies: a worktree of flywheel-dag and
+  cryptocogs' checkout, each holding the release's commit untagged with Steps 7 and 8's changes, uncommitted until the
+  tag. Both passed on the Mac and in `ubuntu-dev`, but for the copy test, and neither needed a change to build-tools.
+  One rule of the copy bit both: an `EXCLUDE` directory must exist whatever the tool, and each project's
+  strict-configure test configures a copy of its root with the tests off and without that directory, so each makes the
+  call only where its tests are on. The release's notes say so.
+- **v1.0.0** is 380be2b, tagged and published as Latest on 2026-12-15. The CI and clang-tidy runs dispatched on the tag
+  passed, CI on both runners and the clang-tidy job, every step; their one annotation is a notice of macOS queue
+  times. The CI runs of 122d1aa, c675179, 6972a6d and aa8898f failed only because their macOS job never got a
+  runner, as GitHub's annotation says ("not acquired by Runner of type hosted"); the runs of 1497598 and 380be2b passed
+  on both runners.
+- **Step 7** (flywheel-dag `e6aa2a4`, flywheel-dag#113, plan take_build_tools_clang_tidy_gate_plan there): the gate has
+  52 tests on both hosts before and after, the same 45 units, each named by its path. The full build and ctest pass on
+  the Mac in its five trees and in `ubuntu-dev` in relwithdebinfo with the gate, asan and tsan. Its
+  `clang_tidy_headers_alone` takes a unit's arguments from `ARGS_OUT`.
+- **Step 8** (cryptocogs `34aaf58`, cryptocogs#118, plan take-build-tools-clang-tidy-gate there): the gate registers the
+  same units under the same names before and after, 113 tests in the debug tree and 120 with the benchmarks on, on both
+  hosts. The full build and ctest pass on the Mac in its five trees and in `ubuntu-dev` in release, asan and tsan. Its
+  wiring test gains two cases that hold what its module test held of the root.
+- **Step 9:** build-tools#5 is closed with a comment that names the release and the two commits, and plan
+  shared-build-tooling's Roadmap says that every design is in.

@@ -390,6 +390,10 @@ sanitizer flags ([plan sanitizer-flags](sanitizer-flags.md)), the platform guard
 ([plan platform-guard](platform-guard.md)), the warning flags ([plan warning-flags](warning-flags.md)) and the clang-tidy
 gate ([plan clang-tidy-gate](clang-tidy-gate.md)), released as v0.2.0 to v0.5.0 and v1.0.0.
 
+Every design in the table is in. v1.0.0 (2026-12-15) holds the last, the clang-tidy gate, and both projects take it:
+flywheel-dag in `e6aa2a4` and cryptocogs in `34aaf58`. What moved for each design, where it differs from the table, is
+in its plan's Outcome.
+
 ## Self-review
 
 Risks:
