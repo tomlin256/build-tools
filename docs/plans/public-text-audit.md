@@ -124,6 +124,11 @@ As built:
 
 **Done when:** the gate passes. Commit `feat: the audit reads pushed ref names (plan public-text-audit, step 2)`.
 
+As built: the audit reads the name the remote gets, which is what the push publishes, against the denylist only, as it
+reads messages; a ref name cannot hold a space, so the bare issue reference rule would read little but `#N`, which a
+branch named for its issue may hold. The tests also cover a push whose local name is denied and whose remote name is
+not, and the installed hook refusing a branch.
+
 ### Step 3 — the fork mode
 
 - `--upstream REF` for `--pre-push`, `--install-hook` and `--tree --rev`; a `REF` that does not resolve stops the

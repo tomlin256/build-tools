@@ -398,6 +398,27 @@ class PrePushTests(AuditTestCase):
         self.assertEqual(code, 2)
         self.assertIn("no object", err)
 
+    def test_flags_a_branch_and_a_tag_whose_name_holds_a_denied_word(self):
+        for ref in ["refs/heads/wire-acmemodule", "refs/tags/acmemodule-v1"]:
+            with self.subTest(ref=ref):
+                code, out, err = self.pre_push(f"refs/heads/main {self.base} {ref} {ZERO}")
+                self.assertEqual(code, 1)
+                self.assertEqual(out.splitlines(),
+                                 [rf"ref {ref}:1: 'acmemodule' [\bacmemodule\b]"])
+                self.assertIn("push blocked", err)
+
+    def test_reads_the_name_the_remote_gets_not_the_local_one(self):
+        line = f"refs/heads/acmemodule {self.base} refs/heads/clean-name {ZERO}"
+        self.assertEqual(self.pre_push(line)[:2], (0, ""))
+
+    def test_passes_a_clean_ref_name_and_leaves_out_the_bare_issue_rule(self):
+        line = f"refs/heads/main {self.base} refs/heads/fix.{HASH}12 {ZERO}"
+        self.assertEqual(self.pre_push(line)[:2], (0, ""))
+
+    def test_deleting_a_ref_whose_name_holds_a_denied_word_publishes_nothing(self):
+        code, out, _ = self.pre_push(f"(delete) {ZERO} refs/heads/acmemodule {self.base}")
+        self.assertEqual((code, out), (0, ""))
+
     def test_malformed_input_is_an_error(self):
         for line in ["three fields only", "four fields, bad ids"]:
             with self.subTest(line=line):
@@ -528,6 +549,16 @@ class HookTests(AuditTestCase):
         self.assertIn("c.hpp:1: 'acme::' [acme::]", blocked.stdout + blocked.stderr)
         self.assertNotIn("bare issue reference", blocked.stdout + blocked.stderr)
         self.assertEqual(git(remote, "rev-parse", "main"), numbered)
+
+    def test_installed_hook_blocks_a_branch_whose_name_holds_a_denied_word(self):
+        remote = self.add_remote()
+        self.assertEqual(self.audit("--install-hook", str(self.repo))[0], 0)
+        blocked = git_run(self.repo, "push", "-q", "origin", "main:wire-acmemodule")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("ref refs/heads/wire-acmemodule:1: 'acmemodule'",
+                      blocked.stdout + blocked.stderr)
+        self.assertEqual(git_run(remote, "rev-parse", "--verify", "-q", "wire-acmemodule")
+                         .returncode, 1)
 
     def test_installed_hook_blocks_a_leaking_tag_message(self):
         remote = self.add_remote()

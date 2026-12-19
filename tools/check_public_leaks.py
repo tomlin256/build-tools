@@ -26,8 +26,10 @@ Checks:
                           the denylist only: a conventional "fix(#N):" subject, with N
                           a number, is the repository citing its own issue.
   --pre-push REMOTE       Git pre-push mode: read the pushed refs from stdin and check the
-                          tree, the new commit messages and the message of an annotated tag
-                          (git hands a pushed tag over as the tag object) of each. First, the
+                          name the remote gets, the tree, the new commit messages and the
+                          message of an annotated tag (git hands a pushed tag over as the
+                          tag object) of each; the name and the messages against the
+                          denylist only, as --git-range reads messages. First, the
                           denylist's @private-repo lines must be exactly the private
                           repositories of each owner they name, as gh lists them, so a
                           repository made private later is refused before anything names it.
@@ -414,7 +416,8 @@ def pre_push(repo: Path, remote: str, stdin: TextIO, rules: Sequence[Rule],
              allow: Sequence[AllowEntry], *, bare_issues: bool = True) -> List[Finding]:
     """Audit what a push publishes: git feeds one '<lref> <lsha> <rref> <rsha>' per ref.
 
-    For a pushed annotated tag, <lsha> is the tag object, so its message is part of the push."""
+    <rref> is the name the remote gets, so it is published too. For a pushed annotated tag,
+    <lsha> is the tag object, so its message is part of the push."""
     findings = []
     for line in stdin:
         if not line.strip():
@@ -422,9 +425,10 @@ def pre_push(repo: Path, remote: str, stdin: TextIO, rules: Sequence[Rule],
         parts = line.split()
         if len(parts) != 4 or not all(OBJECT_ID.fullmatch(p) for p in parts[1::2]):
             raise AuditError(f"unexpected pre-push input line: {line.rstrip()!r}")
-        local_ref, local_sha, _remote_ref, remote_sha = parts
+        local_ref, local_sha, remote_ref, remote_sha = parts
         if _is_zero(local_sha):  # deleting a remote ref publishes nothing
             continue
+        findings += scan_text(remote_ref, f"ref {remote_ref}", rules, bare_issues=False)
         for message in tag_messages(repo, local_sha):
             findings += scan_text(message, f"tag {local_ref}", rules, bare_issues=False)
         findings += audit_tree(repo, local_sha, rules, allow, bare_issues=bare_issues)
