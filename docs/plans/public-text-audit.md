@@ -1,6 +1,6 @@
 # The public-text audit: a pre-push check that keeps private names out of public repositories
 
-**Status: approved 2026-12-19, with D1 to D4 each (a); in progress.**
+**Status: done 2026-12-19, with D1 to D4 each (a).**
 
 Closes [build-tools#12](https://github.com/tomlin256/build-tools/issues/12).
 
@@ -205,4 +205,15 @@ the close follow the release.
 
 ## Outcome
 
-Filled in as the steps land.
+- Steps 1 to 3 landed as planned, with the additions each step's "As built" lists; the suite has 109 tests, all on
+  made-up names, and passes on the Mac (Python 3.14) and in `ubuntu-dev` (Python 3.12). CI passed on both legs for every
+  commit.
+- 1.1.0 is released, gated on both hosts with `clang_tidy_gate`; its tag's runs of both workflows were started on the
+  tag as the repository's release rule asks.
+- The hooks of build-tools, cryptocogs and flywheel-dag run build-tools' checker with the lists and flags they had, and
+  each passes on its checkout's branch. Rectangle's and IXWebSocket's run it in the fork mode, against `origin/main`
+  and `upstream/master` (an `upstream` remote, added for it), and pass. Rectangle's next push was not made here: its
+  hook passes a simulated push of its unpushed commit, which the old hook refused.
+- Not done here, and tracked outside this repository, since each is a change elsewhere: rbfx's hook, which waits on a
+  decision about its own published text; retiring the checker this one replaces and pointing the documents that name
+  it here; and pipenv in `ubuntu-dev`'s image, which the live container has by hand.
