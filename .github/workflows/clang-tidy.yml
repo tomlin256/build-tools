@@ -74,6 +74,10 @@ jobs:
         git --version
         "$CLANG_TIDY" --version | head -1
 
+    # The configure requires pipenv, which test_check_public_leaks runs under; this workflow runs no test of it.
+    - name: pipenv
+      run: pipx install pipenv
+
     # -Werror=author -Werror=deprecated: any CMake author or deprecation warning fails the configure, as in ci.yml;
     # test_ci_clang_tidy holds that this line carries them, and the option.
     - name: Configure

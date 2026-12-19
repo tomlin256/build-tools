@@ -36,6 +36,14 @@ jobs:
         cmake --version | head -1
         c++ --version | head -1
         git --version
+        python3 --version
+
+    # test_check_public_leaks runs tools/check_public_leaks.py's tests under pipenv, which the configure requires; both runner
+    # images have pipx.
+    - name: Python environment
+      run: |
+        pipx install pipenv
+        pipenv sync
 
     # -Werror=author -Werror=deprecated: any CMake author or deprecation warning fails the run, so that the modules and checks are
     # clean under what a project that takes them may configure with.

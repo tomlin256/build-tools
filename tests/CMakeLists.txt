@@ -326,3 +326,17 @@ add_test(NAME test_warning_flags_fixtures
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/warning_flags_fixtures
         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_warning_flags_fixtures.cmake)
+
+# tools/check_public_leaks.py, which audits what a push publishes against a private denylist: its unittest suite, run under the
+# root's Pipfile, over lists, trees and git repositories that it writes with made-up names. Not payload: vendor.cmake copies no
+# tool. pipenv is required wherever the tests are on.
+find_program(BUILD_TOOLS_PIPENV pipenv)
+if(NOT BUILD_TOOLS_PIPENV)
+    message(FATAL_ERROR "test_check_public_leaks runs under pipenv, which is not on PATH: install it (pipx install pipenv), run "
+                        "`pipenv sync` at the root, or set BUILD_TOOLS_PIPENV to its path")
+endif()
+add_test(NAME test_check_public_leaks
+    COMMAND ${BUILD_TOOLS_PIPENV} run python3 ${CMAKE_CURRENT_SOURCE_DIR}/test_check_public_leaks.py
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+set_tests_properties(test_check_public_leaks PROPERTIES
+    ENVIRONMENT "PIPENV_PIPFILE=${PROJECT_SOURCE_DIR}/Pipfile;PIPENV_VERBOSITY=-1")

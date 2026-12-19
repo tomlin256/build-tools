@@ -1,6 +1,6 @@
 # The public-text audit: a pre-push check that keeps private names out of public repositories
 
-**Status: proposed, awaiting approval.**
+**Status: approved 2026-12-19, with D1 to D4 each (a); in progress.**
 
 Closes [build-tools#12](https://github.com/tomlin256/build-tools/issues/12).
 
@@ -102,6 +102,19 @@ ctest --preset debug-macos-arm64
 
 **Done when:** the gate passes on the Mac and in `ubuntu-dev`, CI passes on both legs, and the comparison is equal.
 Commit `feat: the public-text audit (plan public-text-audit, step 1)`.
+
+As built:
+
+- The configure requires pipenv where the tests are on, and stops naming it when it is missing. `clang-tidy.yml`
+  configures with the tests on, so it installs pipenv too, and runs no test of it.
+- `ubuntu-dev`'s image has no pipenv yet: the live container got Ubuntu's `pipenv` package by hand, and the image's own
+  change is tracked outside this repository.
+- `--install-hook` replaces a hook that holds `check_public_leaks.py --install-hook`, which the hooks of the checker it
+  replaces hold, so Step 4 reinstalls over them; it still refuses any other hook.
+- The tests spell a bare issue reference with a `HASH` constant, so that build-tools' own audit of the test file finds
+  none, and every fixture name is made up.
+- The comparison, `--tree` on each checkout with its hook's lists and `--git-range HEAD` on build-tools and cryptocogs:
+  every exit code and output equal.
 
 ### Step 2 — ref names
 

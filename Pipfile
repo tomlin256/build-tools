@@ -1,0 +1,10 @@
+# build-tools' Python: tools/check_public_leaks.py and its test, on the standard library alone. No Python version is pinned,
+# since the hosts that run it have 3.12 and later.
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+
+[dev-packages]
