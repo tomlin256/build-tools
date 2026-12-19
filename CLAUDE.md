@@ -11,7 +11,8 @@ other project that uses it, nor say how many projects use it.
 ## Layout and commands
 
 - `VERSION`, `LICENSE`, `modules/` and `checks/` are the payload: `tools/vendor.cmake` copies them into a project, and
-  nothing else reaches one. `tests/` holds a `cmake -P` script for each module, check and tool.
+  nothing else reaches one. `tests/` holds a `cmake -P` script for each module, check and tool, and the `unittest` suite
+  of `tools/check_public_leaks.py`, which ctest runs under the root's `Pipfile` (`pipenv sync` first).
 - `VERSION` is the one version: the root's `project()` reads it, and a release's tag is `v` followed by it.
 
 ```bash
@@ -33,6 +34,9 @@ ctest --preset debug-macos-arm64
 - The payload lands in projects whose own checks read every file, and `test_payload` holds it to what they accept: it
   points at no issue and into no `docs/plans/`, holds no text that reads as a `FetchContent_Declare` call, and requires
   exactly CMake 4.0 in each script and in no module.
+- build-tools never holds a denylist or an allowlist of the public-text audit: they name private code. The audit's
+  tests use made-up names only, and spell a bare issue reference through `HASH`, so that this repository's own audit
+  of them is clean.
 - A test works under a directory with a new name each run: on the container's bind mount, a process that enters a
   directory removed and made again under the same name can fail to read its working directory.
 - A release is gated on the Mac and in `ubuntu-dev`, each gate with `BUILD_TOOLS_CLANG_TIDY` set to a clang-tidy 23: the

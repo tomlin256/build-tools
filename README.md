@@ -35,6 +35,7 @@ CMake 4.0 or later.
 | `checks/check_clang_tidy_workflow.cmake` | the clang-tidy workflow runs every test of the gate, with a clang-tidy of the project's LLVM major, on each leg that the project names, and nothing in it lets a run pass that did not |
 | `checks/clang_tidy_canary/` | the canaries' sources, which the gate lays out in a tree |
 | `tools/vendor.cmake` | writes a release's copy into a project |
+| `tools/check_public_leaks.py` | audits what a push publishes to a public repository against a private denylist, as a pre-push hook; not part of the copy |
 
 ## Taking it
 
@@ -203,6 +204,41 @@ Each is run as `cmake -D<name>=<value>... -P <check>`, and its header says what 
 
 A list is one quoted argument, `"-DFILES=a;b"`.
 
+## The public-text audit
+
+A public repository written beside private code can pick up its names. `tools/check_public_leaks.py`, on Python 3's
+standard library, reads what is headed for a public repository against a denylist of regular expressions and fails on
+a finding, each printed as `where: 'match' [rule]`. The lists name what they deny, so build-tools holds none: every run
+takes `--denylist` and `--allowlist` by path, and the lists stay private.
+
+- `--tree DIR`: the tracked text files under `DIR`, or with `--rev REV` the files committed at `REV`, also against the
+  bare issue reference rule, `#` or `issue ` and a number, which `--no-bare-issues` leaves out. Text that never passes
+  through a push, an issue, a comment or release notes, is audited by writing it to a scratch directory and running
+  `--tree` on it.
+- `--git-range RANGE`: the commit messages of `RANGE`, against the denylist only.
+- `--pre-push REMOTE`: what git's pre-push hook is given: each pushed ref's name on the remote, its commit's files, the
+  messages of the commits the remote lacks, and an annotated tag's message. Where the denylist has `@private-repo`
+  lines, it first asks `gh` (`--gh PROGRAM`) for each owner's private repositories, and refuses the push while the
+  lines are not exactly those.
+- `--install-hook REPO`: writes `REPO`'s pre-push hook, which runs `--pre-push` with this Python, this script and the
+  options it was given, each by absolute path. The hook is never committed. It replaces a hook that a
+  `check_public_leaks.py` wrote, and refuses any other.
+- `--upstream REF`, the fork mode, for `--pre-push`, `--install-hook` and `--tree --rev`: a fork holds its upstream's
+  text, which is not the fork's to audit, so of each commit only the lines it adds over its merge base with `REF` are
+  read, and no commit that `REF` holds. Every rule still holds for the fork's own lines.
+
+A denylist has one regular expression per line, matched without case; a line that starts with `#` is a comment. Its
+directives: `@include PATH` takes another list's rules first, `@exclude RULE` drops exactly one included rule (one that
+no included list has is an error), and `@private-repo OWNER/NAME [no-bare]` denies a private repository's name where it
+stands alone, or with `no-bare` only as `OWNER/NAME` and `NAME#N`. An allowlist has one `<path> <regex>` per line: a
+line of that file that the regex matches is a reviewed false positive.
+
+```bash
+pipenv sync
+pipenv run python3 tools/check_public_leaks.py --install-hook ~/src/project \
+    --denylist <lists>/denylist.txt --allowlist <lists>/allowlist.txt [--upstream upstream/main]
+```
+
 ## Versions
 
 From 1.0.0, a release that makes a project change a function's arguments, a check's parameters or a message that a
@@ -223,7 +259,8 @@ Nothing is compiled: the tests are `cmake -P` scripts that configure stub projec
 `test_tree_name` and `test_clang_tidy_option`. They need CMake 4.4 or later, and git. They need a C++ compiler too, GCC
 or Clang: the configure finds it, `test_target_options`, `test_warnings`, `test_clang_tidy_wiring` and `clang_tidy_gate`
 configure stub projects with it, `test_tree_name` and `test_clang_tidy_option` configure the root with it, and
-`test_standard_guard` preprocesses headers with it.
+`test_standard_guard` preprocesses headers with it. `test_check_public_leaks` runs the audit's tests under pipenv,
+which the configure requires where the tests are on: run `pipenv sync` at the root first.
 
 `clang_tidy_gate` runs the clang-tidy gate with a real clang-tidy 23: it configures stub projects with the gate on and
 runs their `clang_tidy_` tests, each of which must pass or fail as its stub says, so that a canary that does not bite

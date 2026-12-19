@@ -172,6 +172,9 @@ through. Commit `chore: release 1.1.0 (plan public-text-audit, step 4)`.
 **Done when:** `test_claude_md_budget` passes and the issue is closed. Commit
 `docs: the public-text audit (plan public-text-audit, step 5)`.
 
+As built: the README and CLAUDE.md changes land before Step 4's release, so that the tag carries them; the Outcome and
+the close follow the release.
+
 ## Self-review
 
 ### Assumptions
