@@ -67,10 +67,11 @@ ctest runs its tests through `pipenv run`. CI installs pipenv with pipx, and `ub
 its image does outside this repository. (b) A rewrite as `cmake -P` scripts: rejected, since CMake's regular
 expressions have no lookahead, which the lists use.
 
-### D4. Rectangle until the fork mode lands: (a) its push waits
+### D4. Rectangle until the fork mode lands: (a) its pushes wait
 
-(a) Rectangle's first push waits for Step 3. (b) A list narrowed for it, installed with `--no-bare-issues`, now. The
-steps are written to (a).
+(a) Rectangle's pushes wait for Step 3. (b) A list narrowed for it, installed with `--no-bare-issues`, now. The steps
+are written to (a). Its first push, the seed of its `own-build` branch, went through on 2026-12-19 at Rob's request,
+with its hook pointed at a list narrowed for that one push and put back on the shared list after it.
 
 ## Steps
 
@@ -128,7 +129,7 @@ Commit `feat: a fork mode audits only what the fork adds (plan public-text-audit
   Rectangle, rbfx and IXWebSocket with `--upstream`. The checker it replaces is retired, and the private documents that
   name it point here, outside this repository.
 
-**Done when:** each hook names build-tools' checker and passes on its checkout's refs, and Rectangle's first push goes
+**Done when:** each hook names build-tools' checker and passes on its checkout's refs, and Rectangle's next push goes
 through. Commit `chore: release 1.1.0 (plan public-text-audit, step 4)`.
 
 ### Step 5 — docs and close
@@ -157,7 +158,7 @@ through. Commit `chore: release 1.1.0 (plan public-text-audit, step 4)`.
 - Rewriting the fixtures can drop a case: each test keeps its cases one for one, and Step 1's comparison on real
   checkouts catches a mechanism that drifted.
 - A wrong `REF` makes the fork mode read too little. The hook names `REF`, and a `REF` that does not resolve stops it.
-- Rectangle's push waits for Step 3 (D4).
+- Rectangle's pushes wait for Step 3 (D4).
 
 ### Not doing
 
