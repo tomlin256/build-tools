@@ -485,6 +485,162 @@ class PrivateRepoPrePushTests(AuditTestCase):
         self.assertFalse((self.bin / "gh-args.txt").exists())
 
 
+# ── --upstream ───────────────────────────────────────────────────────────────
+
+class ForkTests(AuditTestCase):
+    """The fork mode, in a fork cloned from an upstream whose text the lists deny: upstream's
+    file holds a denied word and a bare issue reference, and its commit message a denied word."""
+
+    UPSTREAM_TEXT = f"// acme:: upstream's own\n// see {HASH}12\n// three\n"
+
+    def setUp(self):
+        super().setUp()
+        self.upstream = self.dir / "upstream"
+        self.upstream.mkdir()
+        git(self.upstream, "init", "-q", "-b", "main")
+        (self.upstream / "up.hpp").write_text(self.UPSTREAM_TEXT)
+        git(self.upstream, "add", "-A")
+        git(self.upstream, "commit", "-q", "-m", "upstream wires acme::Widget")
+        git(self.dir, "clone", "-q", str(self.upstream), str(self.tree))
+        self.repo = self.tree
+        self.base = git(self.repo, "rev-parse", "HEAD")
+        self.fork_remote = self.dir / "fork.git"
+        git(self.dir, "init", "-q", "--bare", "-b", "main", str(self.fork_remote))
+        git(self.repo, "remote", "add", "fork", str(self.fork_remote))
+
+    def push(self, sha: str, *flags: str, ref: str = "refs/heads/own") -> tuple:
+        return self.audit("--repo", str(self.repo), "--pre-push", "fork", *flags,
+                          stdin=f"refs/heads/own {sha} {ref} {ZERO}\n")
+
+    def test_upstream_text_and_commits_pass_and_are_read_without_the_mode(self):
+        self.write("own.hpp", "// the fork's own, clean\n")
+        tip = self.commit_all(self.repo, "the fork's own change")
+        self.assertEqual(self.push(tip, "--upstream", "origin/main")[:2], (0, ""))
+        code, out, _ = self.push(tip)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), [
+            "up.hpp:1: 'acme::' [acme::]",
+            f"up.hpp:2: '{HASH}12' [bare issue reference]",
+            f"commit {self.base[:12]}:1: 'acme::' [acme::]",
+        ])
+
+    def test_a_denied_word_the_fork_adds_to_an_upstream_file_is_refused_at_its_line(self):
+        self.write("up.hpp", self.UPSTREAM_TEXT.replace("// three", "// three\n// acme:: ours"))
+        tip = self.commit_all(self.repo, "extend up")
+        code, out, _ = self.push(tip, "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), ["up.hpp:4: 'acme::' [acme::]"])
+
+    def test_a_line_the_fork_inserts_above_upstream_text_is_read_alone(self):
+        self.write("up.hpp", "// the fork's own line\n" + self.UPSTREAM_TEXT)
+        tip = self.commit_all(self.repo, "prepend")
+        self.assertEqual(self.push(tip, "--upstream", "origin/main")[:2], (0, ""))
+
+    def test_a_line_the_fork_changes_is_read_whole(self):
+        self.write("up.hpp", self.UPSTREAM_TEXT.replace("// three", "// three, acme:: too"))
+        tip = self.commit_all(self.repo, "change a line")
+        code, out, _ = self.push(tip, "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), ["up.hpp:3: 'acme::' [acme::]"])
+
+    def test_a_new_file_and_a_commit_message_of_the_fork_are_read(self):
+        self.write("new.hpp", "// one\n// acme:: in a new file\n")
+        tip = self.commit_all(self.repo, "add new.hpp for acme::")
+        code, out, _ = self.push(tip, "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), ["new.hpp:2: 'acme::' [acme::]",
+                                            f"commit {tip[:12]}:1: 'acme::' [acme::]"])
+
+    def test_the_fork_s_own_bare_issue_reference_is_refused(self):
+        self.write("own.hpp", f"// tracked in {HASH}7\n")
+        tip = self.commit_all(self.repo, "own")
+        code, out, _ = self.push(tip, "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), [f"own.hpp:1: '{HASH}7' [bare issue reference]"])
+
+    def test_a_renamed_upstream_file_is_read_whole(self):
+        git(self.repo, "mv", "up.hpp", "moved.hpp")
+        tip = self.commit_all(self.repo, "move")
+        code, out, _ = self.push(tip, "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertIn("moved.hpp:1: 'acme::' [acme::]", out.splitlines())
+
+    def test_a_merge_of_upstream_adds_no_finding(self):
+        self.write("own.hpp", "// the fork's own, clean\n")
+        own = self.commit_all(self.repo, "own")
+        git(self.repo, "push", "-q", "--no-verify", "fork", "HEAD:refs/heads/own")
+        (self.upstream / "later.hpp").write_text("// acme:: upstream again\n")
+        git(self.upstream, "add", "-A")
+        git(self.upstream, "commit", "-q", "-m", "upstream: more acme::")
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "merge", "-q", "--no-edit", "origin/main")
+        merged = git(self.repo, "rev-parse", "HEAD")
+        code, out, err = self.audit("--repo", str(self.repo), "--pre-push", "fork",
+                                    "--upstream", "origin/main",
+                                    stdin=f"refs/heads/own {merged} refs/heads/own {own}\n")
+        self.assertEqual((code, out), (0, ""), err)
+
+    def test_a_commit_with_no_merge_base_is_read_whole(self):
+        git(self.repo, "checkout", "-q", "--orphan", "lone")
+        self.commit_all(self.repo, "lone")
+        tip = git(self.repo, "rev-parse", "HEAD")
+        code, out, _ = self.push(tip, "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertIn("up.hpp:1: 'acme::' [acme::]", out.splitlines())
+
+    def test_an_upstream_that_names_no_commit_stops_the_audit_naming_it(self):
+        code, out, err = self.push(self.base, "--upstream", "origin/no-such")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--upstream 'origin/no-such' names no commit", err)
+
+    def test_tree_with_rev_reads_only_what_rev_adds(self):
+        self.write("up.hpp", self.UPSTREAM_TEXT + "// acme:: ours\n")
+        tip = self.commit_all(self.repo, "extend up")
+        code, out, _ = self.audit("--tree", str(self.repo), "--rev", tip, "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), ["up.hpp:4: 'acme::' [acme::]"])
+
+    def test_tree_with_rev_in_a_subdirectory_reports_paths_relative_to_it(self):
+        self.write("sub/a.hpp", "// one\n// acme:: in sub\n")
+        self.write("outside.hpp", "// acme:: outside sub\n")
+        tip = self.commit_all(self.repo, "add sub")
+        code, out, _ = self.audit("--tree", str(self.repo / "sub"), "--rev", tip,
+                                  "--upstream", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), ["a.hpp:2: 'acme::' [acme::]"])
+
+    def test_the_allowlist_still_applies_to_the_fork_s_lines(self):
+        self.write("own.hpp", "// acme:: reviewed\n")
+        tip = self.commit_all(self.repo, "own")
+        self.allowlist.write_text("own.hpp reviewed\n")
+        self.assertEqual(self.push(tip, "--upstream", "origin/main")[:2], (0, ""))
+
+    def test_installed_hook_names_the_upstream_and_audits_in_the_fork_mode(self):
+        code, _, err = self.audit("--install-hook", str(self.repo), "--upstream", "origin/main")
+        self.assertEqual(code, 0, err)
+        hook = self.repo / ".git" / "hooks" / "pre-push"
+        self.assertIn("--upstream origin/main", hook.read_text())
+
+        self.write("own.hpp", "// clean\n")
+        clean = self.commit_all(self.repo, "own")
+        passed = git_run(self.repo, "push", "-q", "fork", "HEAD:refs/heads/own")
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertEqual(git(self.fork_remote, "rev-parse", "own"), clean)
+
+        self.write("own.hpp", "// acme:: ours\n")
+        self.commit_all(self.repo, "leak")
+        blocked = git_run(self.repo, "push", "-q", "fork", "HEAD:refs/heads/own")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("own.hpp:1: 'acme::' [acme::]", blocked.stdout + blocked.stderr)
+        self.assertEqual(git(self.fork_remote, "rev-parse", "own"), clean)
+
+    def test_install_refuses_an_upstream_that_names_no_commit(self):
+        code, _, err = self.audit("--install-hook", str(self.repo), "--upstream", "origin/no-such")
+        self.assertEqual(code, 2)
+        self.assertIn("'origin/no-such' names no commit", err)
+        self.assertFalse((self.repo / ".git" / "hooks" / "pre-push").exists())
+
+
 # ── --install-hook ───────────────────────────────────────────────────────────
 
 class HookTests(AuditTestCase):
@@ -972,6 +1128,14 @@ class UsageTests(unittest.TestCase):
     def test_install_hook_with_another_check_is_a_usage_error(self):
         self.assertIn("--install-hook takes no other check",
                       self.usage_error("--install-hook", ".", "--tree", ".", *self.LISTS))
+
+    def test_upstream_with_git_range_is_a_usage_error(self):
+        self.assertIn("--upstream does not apply to --git-range",
+                      self.usage_error("--git-range", "HEAD", "--upstream", "x", *self.LISTS))
+
+    def test_upstream_with_tree_needs_rev(self):
+        self.assertIn("--upstream with --tree needs --rev",
+                      self.usage_error("--tree", ".", "--upstream", "x", *self.LISTS))
 
     def test_each_list_is_required_and_named(self):
         for given, missing in [(("--allowlist", "allow.txt"), "--denylist"),

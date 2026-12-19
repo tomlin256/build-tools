@@ -41,6 +41,14 @@ Checks:
                           committed, so the lists never enter the audited repository.
                           Refuses to replace a hook that no check_public_leaks.py wrote.
 
+  --upstream REF          Fork mode, for --pre-push, --install-hook and --tree with --rev: a
+                          fork holds its upstream's text, which is not the fork's to audit.
+                          Of each audited commit only the lines it adds over its merge base
+                          with REF are read, and no commit that REF holds is read, so every
+                          rule still holds for the fork's own text. A commit with no merge
+                          base is read whole. The hook names REF, not the commit it names
+                          now, so it follows the upstream as it is fetched.
+
 Options:
   --denylist, --allowlist  The lists, both required (a repository has its own allowlist,
                           because an allowlist entry names a path in its tree).
@@ -88,7 +96,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable, List, Optional, Sequence, TextIO, Tuple
+from typing import (AbstractSet, Callable, Dict, Iterable, List, Optional, Sequence, Set,
+                    TextIO, Tuple)
 
 SCRIPT = Path(__file__).resolve()
 
@@ -297,11 +306,15 @@ def load_allowlist(path: Path) -> List[AllowEntry]:
 # ── scanning ─────────────────────────────────────────────────────────────────
 
 def scan_text(text: str, where: str, rules: Sequence[Rule], *, bare_issues: bool,
-              allow: Sequence[AllowEntry] = ()) -> List[Finding]:
-    """Every rule match in text, located as where:line. Allowlisted lines are skipped."""
+              allow: Sequence[AllowEntry] = (),
+              lines: Optional[AbstractSet[int]] = None) -> List[Finding]:
+    """Every rule match in text, located as where:line. Allowlisted lines are skipped, and so
+    is every line whose number is not in `lines`, where it is given."""
     allowed = [a.pattern for a in allow if a.path == where]
     findings = []
     for number, line in enumerate(text.splitlines(), 1):
+        if lines is not None and number not in lines:
+            continue
         if any(p.search(line) for p in allowed):
             continue
         for rule in rules:
@@ -335,8 +348,10 @@ def _split_nul(data: bytes) -> List[str]:
     return [item.decode("utf-8") for item in data.split(b"\0") if item]
 
 
-def tree_files(root: Path, rev: Optional[str]) -> Iterable[Tuple[str, bytes]]:
-    """Yield (path relative to root, content) for every file the tree would publish."""
+def tree_files(root: Path, rev: Optional[str],
+               only: Optional[AbstractSet[str]] = None) -> Iterable[Tuple[str, bytes]]:
+    """Yield (path relative to root, content) for every file the tree would publish, or, with
+    `only`, for those of its files that `only` names."""
     if not root.is_dir():
         raise AuditError(f"{root}: not a directory")
     if rev is not None:
@@ -344,9 +359,11 @@ def tree_files(root: Path, rev: Optional[str]) -> Iterable[Tuple[str, bytes]]:
         for entry in _split_nul(_git(root, "ls-tree", "-r", "-z", rev)):
             meta, _, name = entry.partition("\t")
             _mode, kind, obj = meta.split()
-            if kind == "blob":
+            if kind == "blob" and (only is None or name in only):
                 yield name, _git(root, "cat-file", "blob", obj)
         return
+    if only is not None:
+        raise AuditError("only the files of a commit can be filtered: give a revision")
     if _in_work_tree(root):
         for name in _split_nul(_git(root, "ls-files", "-z")):
             path = root / name
@@ -361,14 +378,69 @@ def tree_files(root: Path, rev: Optional[str]) -> Iterable[Tuple[str, bytes]]:
 
 
 def audit_tree(root: Path, rev: Optional[str], rules: Sequence[Rule],
-               allow: Sequence[AllowEntry], *, bare_issues: bool = True) -> List[Finding]:
+               allow: Sequence[AllowEntry], *, bare_issues: bool = True,
+               upstream: Optional[str] = None) -> List[Finding]:
+    """Audit the files under root, at rev where it is given. With `upstream`, a commit that rev
+    needs, only the lines rev adds over its merge base with upstream are read."""
+    added: Optional[Dict[str, Set[int]]] = None
+    if upstream is not None:
+        if rev is None:
+            raise AuditError("the fork mode reads a commit: give a revision")
+        base = merge_base(root, rev, upstream)
+        if base is not None:
+            added = added_lines(root, base, rev)
     findings = []
-    for name, data in tree_files(root, rev):
+    for name, data in tree_files(root, rev, None if added is None else added.keys()):
         if b"\0" in data[:8192]:  # binary
             continue
         findings += scan_text(data.decode("utf-8", errors="replace"), name, rules,
-                              bare_issues=bare_issues, allow=allow)
+                              bare_issues=bare_issues, allow=allow,
+                              lines=None if added is None else added[name])
     return findings
+
+
+def resolve_commit(repo: Path, ref: str) -> str:
+    """The commit that ref names in repo. A ref that names none is an error naming it, since a
+    fork mode with no upstream would read nothing of what upstream holds as upstream's."""
+    result = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet",
+                             f"{ref}^{{commit}}"], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise AuditError(f"--upstream {ref!r} names no commit in {repo}: fetch the upstream, "
+                         "or name its branch as this repository has it (e.g. upstream/main)")
+    return result.stdout.strip()
+
+
+def merge_base(repo: Path, rev: str, upstream: str) -> Optional[str]:
+    """The best common ancestor of rev and upstream, or None where they have none."""
+    result = subprocess.run(["git", "-C", str(repo), "merge-base", rev, upstream],
+                            capture_output=True, text=True)
+    if result.returncode == 1 and not result.stdout.strip():
+        return None
+    if result.returncode != 0:
+        raise AuditError(f"git merge-base {rev} {upstream} failed in {repo}: "
+                         f"{result.stderr.strip()}")
+    return result.stdout.split()[0]
+
+
+# A hunk header of a diff with no context: '@@ -<old>[,<n>] +<start>[,<count>] @@'.
+HUNK = re.compile(rb"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
+
+
+def added_lines(root: Path, base: str, rev: str) -> Dict[str, Set[int]]:
+    """For each file under root that rev adds or changes over base, by path relative to root,
+    the numbers of the lines of its text at rev that base does not have. A file rev renames is
+    read as added whole, and a file it deletes publishes nothing."""
+    diff = ("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--relative")
+    names = _split_nul(_git(root, *diff, "--name-only", "-z", "--diff-filter=d", base, rev))
+    added: Dict[str, Set[int]] = {}
+    for name in names:
+        patch = _git(root, *diff, "--unified=0", base, rev, "--", f":(literal){name}")
+        lines: Set[int] = set()
+        for hunk in HUNK.finditer(patch):
+            start, count = int(hunk.group(1)), int(hunk.group(2) or b"1")
+            lines.update(range(start, start + count))
+        added[name] = lines
+    return added
 
 
 def commit_messages(repo: Path, rev_args: Sequence[str]) -> List[Tuple[str, str]]:
@@ -413,11 +485,13 @@ def _is_zero(sha: str) -> bool:
 
 
 def pre_push(repo: Path, remote: str, stdin: TextIO, rules: Sequence[Rule],
-             allow: Sequence[AllowEntry], *, bare_issues: bool = True) -> List[Finding]:
+             allow: Sequence[AllowEntry], *, bare_issues: bool = True,
+             upstream: Optional[str] = None) -> List[Finding]:
     """Audit what a push publishes: git feeds one '<lref> <lsha> <rref> <rsha>' per ref.
 
     <rref> is the name the remote gets, so it is published too. For a pushed annotated tag,
-    <lsha> is the tag object, so its message is part of the push."""
+    <lsha> is the tag object, so its message is part of the push. With `upstream`, a commit,
+    the fork mode reads only what the push adds over it."""
     findings = []
     for line in stdin:
         if not line.strip():
@@ -431,11 +505,14 @@ def pre_push(repo: Path, remote: str, stdin: TextIO, rules: Sequence[Rule],
         findings += scan_text(remote_ref, f"ref {remote_ref}", rules, bare_issues=False)
         for message in tag_messages(repo, local_sha):
             findings += scan_text(message, f"tag {local_ref}", rules, bare_issues=False)
-        findings += audit_tree(repo, local_sha, rules, allow, bare_issues=bare_issues)
-        if _is_zero(remote_sha):  # a new remote ref: everything the remote lacks
-            rev_args = [local_sha, "--not", f"--remotes={remote}"]
-        else:
-            rev_args = [f"{remote_sha}..{local_sha}"]
+        findings += audit_tree(repo, local_sha, rules, allow, bare_issues=bare_issues,
+                               upstream=upstream)
+        # The commits the push adds: those of local_sha that the remote ref lacks, or, for a new
+        # remote ref, that every ref of the remote lacks; in the fork mode, less upstream's.
+        rev_args = [local_sha, "--not",
+                    f"--remotes={remote}" if _is_zero(remote_sha) else remote_sha]
+        if upstream is not None:
+            rev_args.append(upstream)
         findings += audit_commits(repo, rev_args, rules)
     return findings
 
@@ -493,7 +570,8 @@ def check_private_repos(repos: Sequence[PrivateRepo],
 # ── hook ─────────────────────────────────────────────────────────────────────
 
 def install_hook(repo: Path, python: str, denylist: Path, allowlist: Path, *,
-                 bare_issues: bool = True, gh: Optional[str] = None) -> Path:
+                 bare_issues: bool = True, gh: Optional[str] = None,
+                 upstream: Optional[str] = None) -> Path:
     hooks = Path(_git(repo, "rev-parse", "--git-path", "hooks").decode("utf-8").strip())
     hook = (hooks if hooks.is_absolute() else repo / hooks) / "pre-push"
     if hook.exists() and HOOK_SIGNATURE not in hook.read_text(encoding="utf-8", errors="replace"):
@@ -504,6 +582,9 @@ def install_hook(repo: Path, python: str, denylist: Path, allowlist: Path, *,
         lists += " --no-bare-issues"
     if gh is not None:
         lists += f" --gh {shlex.quote(gh)}"
+    if upstream is not None:
+        resolve_commit(repo, upstream)
+        lists += f" --upstream {shlex.quote(upstream)}"
     hook.parent.mkdir(parents=True, exist_ok=True)
     hook.write_text(
         "#!/bin/sh\n"
@@ -558,6 +639,9 @@ def main(argv: Optional[Sequence[str]] = None, stdin: Optional[TextIO] = None) -
     parser.add_argument("--gh", metavar="PROGRAM",
                         help="the gh that --pre-push asks for private repositories (default: gh "
                              "on PATH; --install-hook bakes it, or the one PATH has, by path)")
+    parser.add_argument("--upstream", metavar="REF",
+                        help="fork mode: read only what a commit adds over REF (--pre-push, "
+                             "--install-hook, and --tree with --rev)")
     args = parser.parse_args(argv)
     bare_issues = not args.no_bare_issues
 
@@ -568,6 +652,11 @@ def main(argv: Optional[Sequence[str]] = None, stdin: Optional[TextIO] = None) -
         parser.error("nothing to do: give --tree, --git-range, --pre-push or --install-hook")
     if args.rev is not None and args.tree is None:
         parser.error("--rev needs --tree")
+    if args.upstream is not None:
+        if args.git_range is not None:
+            parser.error("--upstream does not apply to --git-range: give the range less REF")
+        if args.tree is not None and args.rev is None:
+            parser.error("--upstream with --tree needs --rev: the fork mode reads a commit")
 
     denylist_path = args.denylist
     allowlist_path = args.allowlist
@@ -577,20 +666,24 @@ def main(argv: Optional[Sequence[str]] = None, stdin: Optional[TextIO] = None) -
         allow = load_allowlist(allowlist_path)
         if args.install_hook is not None:
             hook = install_hook(args.install_hook, sys.executable, args.denylist, args.allowlist,
-                                bare_issues=bare_issues, gh=_hook_gh(denylist_path, args.gh))
+                                bare_issues=bare_issues, gh=_hook_gh(denylist_path, args.gh),
+                                upstream=args.upstream)
             print(f"check_public_leaks: installed {hook}")
             return 0
         repo = args.repo or args.tree or Path.cwd()
         findings: List[Finding] = []
         if args.tree is not None:
-            findings += audit_tree(args.tree, args.rev, rules, allow, bare_issues=bare_issues)
+            upstream = None if args.upstream is None else resolve_commit(args.tree, args.upstream)
+            findings += audit_tree(args.tree, args.rev, rules, allow, bare_issues=bare_issues,
+                                   upstream=upstream)
         if args.git_range is not None:
             findings += audit_commits(repo, args.git_range.split(), rules)
         if args.pre_push is not None:
             check_private_repos(load_private_repos(denylist_path),
                                 lambda owner: list_private_repos(owner, args.gh or "gh"))
+            upstream = None if args.upstream is None else resolve_commit(repo, args.upstream)
             findings += pre_push(repo, args.pre_push, stdin or sys.stdin, rules, allow,
-                                 bare_issues=bare_issues)
+                                 bare_issues=bare_issues, upstream=upstream)
     except AuditError as e:
         print(f"check_public_leaks: {e}", file=sys.stderr)
         return 2

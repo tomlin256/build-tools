@@ -140,6 +140,18 @@ not, and the installed hook refusing a branch.
 **Done when:** the gate passes, and Rectangle's `own-build` audits clean with `--upstream origin/main` and its lists.
 Commit `feat: a fork mode audits only what the fork adds (plan public-text-audit, step 3)`.
 
+As built:
+
+- A pushed commit's lines are those `git diff --unified=0` gives as added over its merge base with `REF`, with renames
+  off, so a renamed file is read whole; a changed line is read whole; a commit with no merge base is read whole.
+- `--upstream` with `--git-range`, or with `--tree` and no `--rev`, is a usage error. The hook names `REF`, not the
+  commit it names at install, and the install refuses a `REF` that names no commit.
+- An annotated tag's message is read in the fork mode too: a fork's own tag can stand on a commit its upstream holds.
+- The tests add: a line inserted above upstream's text is read alone, a rename is read whole, the allowlist applies,
+  `--tree --rev` in a subdirectory, and the installed hook end to end.
+- Rectangle's `own-build`: `--tree . --rev own-build --upstream origin/main` and a simulated `--pre-push` of its
+  unpushed commit, with its hook's lists, are both clean; the same push without `--upstream` has findings.
+
 ### Step 4 — release 1.1.0 and the cut-over
 
 - `VERSION` 1.1.0, gated on the Mac and in `ubuntu-dev`, an annotated tag and a GitHub Release.
