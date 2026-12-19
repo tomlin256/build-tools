@@ -162,6 +162,9 @@ As built:
 **Done when:** each hook names build-tools' checker and passes on its checkout's refs, and Rectangle's next push goes
 through. Commit `chore: release 1.1.0 (plan public-text-audit, step 4)`.
 
+As built: the release gate passed on the Mac (Homebrew's clang-tidy 23) and in `ubuntu-dev` (`clang-tidy-23`), 38 tests
+each with `clang_tidy_gate`.
+
 ### Step 5 — docs and close
 
 - README: the checker in "What is here", and a section on the audit: what it reads, the list format, installing the
