@@ -26,7 +26,7 @@ Done means:
 
 ## Context — measured 2026-12-05
 
-Read-only, at flywheel-dag `995644a` and cryptocogs `e19b272`, with CMake 4.4.5 (the Mac and `ubuntu-dev`) and 4.5.1 (the
+Read-only, at flywheel-dag `ca23f9f` and cryptocogs `dcdac0c`, with CMake 4.4.5 (the Mac and `ubuntu-dev`) and 4.5.1 (the
 version on CI's runners).
 
 ### What the two projects copy
@@ -97,8 +97,8 @@ options for targets, today, means nothing.
 
 ## Since approval — measured 2026-12-08
 
-cryptocogs#107 landed (cryptocogs v5.0.1, `4265ab5`) before this plan was approved, with its own copy of the module and
-its tests. flywheel-dag has moved only in its documents (`db32828`). The copy differs from flywheel-dag's in what it does
+cryptocogs#107 landed (cryptocogs v5.0.1, `41ca03c`) before this plan was approved, with its own copy of the module and
+its tests. flywheel-dag has moved only in its documents (`7101f32`). The copy differs from flywheel-dag's in what it does
 in two ways, and flywheel-dag#87 asks flywheel-dag to take both:
 
 - `IN` does not descend into a directory that FetchContent added, so that a dependency that a named directory fetches
@@ -309,7 +309,7 @@ the roadmap.
 
 ### Step 4 — options for targets moves here
 
-- `modules/build_tools_target_options.cmake`: flywheel-dag's `cmake/flywheel_dag_target_options.cmake` at `995644a`,
+- `modules/build_tools_target_options.cmake`: flywheel-dag's `cmake/flywheel_dag_target_options.cmake` at `ca23f9f`,
   with `build_tools_add_target_options()` and `_build_tools_` helpers, the one-copy include, and its header naming the
   test here that holds it.
 - `tests/check_target_options.cmake` (`test_target_options`): flywheel-dag's test, its cases unchanged.
@@ -391,7 +391,7 @@ sanitizer flags ([plan sanitizer-flags](sanitizer-flags.md)), the platform guard
 gate ([plan clang-tidy-gate](clang-tidy-gate.md)), released as v0.2.0 to v0.5.0 and v1.0.0.
 
 Every design in the table is in. v1.0.0 (2026-12-15) holds the last, the clang-tidy gate, and both projects take it:
-flywheel-dag in `e6aa2a4` and cryptocogs in `34aaf58`. What moved for each design, where it differs from the table, is
+flywheel-dag in `89ea72a` and cryptocogs in `cd63c5a`. What moved for each design, where it differs from the table, is
 in its plan's Outcome.
 
 ## Self-review
@@ -456,13 +456,13 @@ What could go wrong:
   release commit changed documents only, so its push started no run; the run dispatched on the tag succeeded on both
   runners (8 of 8 tests on CMake 4.5.1, its one annotation a notice of macOS queue times). A copy written from the pushed
   tag passes `check_copy`, and `check_copy_tag` against GitHub.
-- **Step 6** (flywheel-dag `4b19bae`, flywheel-dag#89, plan take_build_tools_plan there). Every compile and link argument
+- **Step 6** (flywheel-dag `c8274cd`, flywheel-dag#89, plan take_build_tools_plan there). Every compile and link argument
   of the three Mac trees is as before. The full build and ctest pass on the Mac and, in `ubuntu-dev`, in every
   configuration its workflows build; no check needed an exemption beyond the scan's. flywheel-dag#87 is closed: its two
   changes arrived with the copy. On the push, clang-tidy and both jobs of the CI workflow passed. Its nightly `tsan` job
   was already failing before this step, on a test that the step does not touch (flywheel-dag#90): the runner's x86_64
   GCC 15.2.0 is a compiler that `ubuntu-dev` does not have.
-- **Step 7** (`5b3cc80`, `7f60aea`, tag `v0.1.1`; cryptocogs `f326e29`, cryptocogs#109, plan take-build-tools there).
+- **Step 7** (`5b3cc80`, `7f60aea`, tag `v0.1.1`; cryptocogs `f7cb1ea`, cryptocogs#109, plan take-build-tools there).
   The step took v0.1.1, not the v0.1.0 of its title. The guard takes a second copy's module that is the first's, and
   `vendor.cmake` refuses a copy that a repository would take only in part; eight hand-made changes to the guard and six
   to `vendor.cmake` each fail their tests. v0.1.1 is a patch by D5: no argument, parameter or matched message changes,

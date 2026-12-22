@@ -26,7 +26,7 @@ Done means:
 
 ## Context — measured 2026-12-09
 
-Read-only, at flywheel-dag `60b6d71` (build-tools v0.1.0) and cryptocogs `471c189` (v0.1.1), CMake 4.4.5.
+Read-only, at flywheel-dag `6535776` (build-tools v0.1.0) and cryptocogs `6e19068` (v0.1.1), CMake 4.4.5.
 
 On code lines, as plan shared-build-tooling measured them (comments, blank lines and indentation dropped, each prefix
 replaced by one token; *shared* is the number of flywheel-dag's lines that `diff` keeps):
@@ -316,7 +316,7 @@ What could go wrong:
   what a project changes at the pin move. The full ctest passed on the Mac and in `ubuntu-dev` before the tag, 18 of 18,
   and the CI run dispatched on the tag passed on both runners
   ([run 48635288696](https://github.com/tomlin256/build-tools/actions/runs/48635288696)).
-- **Step 7** (flywheel-dag `31fe87b`,
+- **Step 7** (flywheel-dag `d08262f`,
   [flywheel-dag#93](https://github.com/tomlin256/flywheel-dag/issues/93)). The copy is v0.2.0 and the five tests run its
   checks with Step 7's values; the five scripts, `tests/claude_md_budget/` and its six tests are gone. The full ctest
   passes on the Mac (relwithdebinfo with the clang-tidy gate 147 of 147, asan 98 of 98, tsan 97 of 97) and in
@@ -324,7 +324,7 @@ What could go wrong:
   A scratch copy whose `ci.yml` ignores `CLAUDE.md` fails `test_ci_paths`; without `READS` it passes, the checks reading
   18 files in place of 20, so `READS` is what keeps the two files read. No check refused a file of flywheel-dag, and its
   `CLAUDE.md` needed no edit.
-- **Step 8** (cryptocogs `748ce52`, [cryptocogs#111](https://github.com/tomlin256/cryptocogs/issues/111)). The copy is
+- **Step 8** (cryptocogs `b741d2e`, [cryptocogs#111](https://github.com/tomlin256/cryptocogs/issues/111)). The copy is
   v0.2.0 and the five tests run its checks with Step 8's values; the six files and `test_claude_md_budget_fixtures` are
   gone. The full ctest passes on the Mac (release and debug 819 of 819, asan 822 of 822, tsan 821 of 821) and in
   `ubuntu-dev` (release 819 of 819, asan 822 of 822, tsan 821 of 821, clang-tidy as its workflow runs it 120 of 120). A

@@ -22,7 +22,7 @@ Done means:
 
 ## Context — measured 2026-12-09
 
-Read-only, at flywheel-dag `60b6d71` and cryptocogs `471c189`, CMake 4.4.5.
+Read-only, at flywheel-dag `6535776` and cryptocogs `6e19068`, CMake 4.4.5.
 
 - **The flags are the same in both,** in the same order: `-Wall -Wextra -Wpedantic -Werror=deprecated-declarations`, then
   `-Werror` when the project's option is on (`FLYWHEEL_DAG_WARNINGS_AS_ERRORS`, `CRYPTOCOGS_WARNINGS_AS_ERRORS`, on by
@@ -213,12 +213,12 @@ What could go wrong:
   pass, and so do their trees with `BINARY_DIR`. The check is 690 lines and its fixtures take 1 s.
 - **Step 4** (`8d55556`, tag `v0.5.0`): the README lists the module and the two checks with their parameters, and the
   release's notes say what a project does at the pin move. The CI runs of the push and of the tag passed.
-- **Step 5** (flywheel-dag `e713461`, `f384da0`, flywheel-dag#112): as planned. Every Mac tree's `compile_commands.json`
+- **Step 5** (flywheel-dag `826e620`, `4f968d1`, flywheel-dag#112): as planned. Every Mac tree's `compile_commands.json`
   is byte for byte the one before. Mac: relwithdebinfo 145 of 145 with the clang-tidy gate on, release 93 of 93, debug
   93 of 93, asan 96 of 96, tsan 95 of 95; `ubuntu-dev`: relwithdebinfo 145 of 145 with the gate on, the benchmark's
   invariants the same, asan 97 of 97, tsan 95 of 95. Each tree gained `test_workflow_options` and lost none; the scan
   reads 57 to 59 of the project's units in each.
-- **Step 6** (cryptocogs `40889a3`, `9db0d8e`, cryptocogs#117): as planned, with `MIN_UNITS` 10 in place of Step 2's 50.
+- **Step 6** (cryptocogs `7ad102c`, `9b70abe`, cryptocogs#117): as planned, with `MIN_UNITS` 10 in place of Step 2's 50.
   107 units is the smallest of the trees on disk, each of which builds every venue: a tree with one venue holds 31 to 56
   of the project's units and one with none 15. Every Mac tree's `compile_commands.json` is byte for byte the one before,
   the benchmark tree's among them. Mac: release 818 of 818, debug 818 of 818, asan 821 of 821, tsan 820 of 820, the

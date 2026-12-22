@@ -23,7 +23,7 @@ Done means:
 
 ## Context — measured 2026-12-09
 
-Read-only, at flywheel-dag `60b6d71` and cryptocogs `471c189`, CMake 4.4.5; normalised code lines as in plan
+Read-only, at flywheel-dag `6535776` and cryptocogs `6e19068`, CMake 4.4.5; normalised code lines as in plan
 repo-file-checks:
 
 | File | flywheel-dag | cryptocogs | Shared |
@@ -249,7 +249,7 @@ Steps 4–7 landed on 2026-12-10:
 - **Step 4.** v0.3.0: release commit `1fdac0c`, an annotated tag, and a GitHub Release, Latest. Its notes say what a
   project changes at the pin move and what a project that includes the module below the top level needs of a parent's
   copy (D5). CI dispatched on the tag passed on both legs, macOS and Ubuntu.
-- **Step 5.** flywheel-dag `ae9d04d`
+- **Step 5.** flywheel-dag `81d506f`
   ([flywheel-dag#95](https://github.com/tomlin256/flywheel-dag/issues/95)).
   - The compile and link arguments of its asan and tsan trees are the same, unit by unit and line by line.
   - Its full build and ctest pass on the Mac and in `ubuntu-dev`: relwithdebinfo with the clang-tidy gate, asan and tsan,
@@ -257,7 +257,7 @@ Steps 4–7 landed on 2026-12-10:
   - It lost `test_sanitize_flags` and `test_sanitizer_scripts`.
   - Its `test_sanitize_option` runs the copy's scan with `MIN_UNITS=5` and `UNITS_FROM` spdlog's sources. A scratch copy
     whose root leaves spdlog without the options fails it.
-- **Step 6.** cryptocogs `a78d728`
+- **Step 6.** cryptocogs `ee449b2`
   ([cryptocogs#113](https://github.com/tomlin256/cryptocogs/issues/113)).
   - The compile and link arguments of its debug, asan and tsan trees and of a sanitized parent are the same.
   - Its full build and ctest pass on the Mac and in `ubuntu-dev`, clang-tidy there included.

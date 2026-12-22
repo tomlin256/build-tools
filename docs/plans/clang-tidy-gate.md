@@ -26,7 +26,7 @@ Done means:
 
 ## Context — measured 2026-12-09
 
-Read-only, at flywheel-dag `60b6d71` and cryptocogs `471c189`, CMake 4.4.5; normalised code lines as in plan
+Read-only, at flywheel-dag `6535776` and cryptocogs `6e19068`, CMake 4.4.5; normalised code lines as in plan
 repo-file-checks:
 
 | File | flywheel-dag | cryptocogs | Shared |
@@ -417,11 +417,11 @@ What could go wrong:
   times. The CI runs of 56ec776, 3e6a222, 1de2a21 and a4c08a3 failed only because their macOS job never got a
   runner, as GitHub's annotation says ("not acquired by Runner of type hosted"); the runs of 9b90775 and d36663f passed
   on both runners.
-- **Step 7** (flywheel-dag `e6aa2a4`, flywheel-dag#113, plan take_build_tools_clang_tidy_gate_plan there): the gate has
+- **Step 7** (flywheel-dag `89ea72a`, flywheel-dag#113, plan take_build_tools_clang_tidy_gate_plan there): the gate has
   52 tests on both hosts before and after, the same 45 units, each named by its path. The full build and ctest pass on
   the Mac in its five trees and in `ubuntu-dev` in relwithdebinfo with the gate, asan and tsan. Its
   `clang_tidy_headers_alone` takes a unit's arguments from `ARGS_OUT`.
-- **Step 8** (cryptocogs `34aaf58`, cryptocogs#118, plan take-build-tools-clang-tidy-gate there): the gate registers the
+- **Step 8** (cryptocogs `cd63c5a`, cryptocogs#118, plan take-build-tools-clang-tidy-gate there): the gate registers the
   same units under the same names before and after, 113 tests in the debug tree and 120 with the benchmarks on, on both
   hosts. The full build and ctest pass on the Mac in its five trees and in `ubuntu-dev` in release, asan and tsan. Its
   wiring test gains two cases that hold what its module test held of the root.

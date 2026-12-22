@@ -23,8 +23,8 @@ The payload does not change, so this needs no release.
 
 ## Context — measured 2026-12-09
 
-The checks of the two projects that take build-tools that read the copy, at flywheel-dag `60b6d71` and cryptocogs
-`471c189`:
+The checks of the two projects that take build-tools that read the copy, at flywheel-dag `6535776` and cryptocogs
+`6e19068`:
 
 | Check | Project | What it reads | What it refuses that a payload could hold |
 |---|---|---|---|

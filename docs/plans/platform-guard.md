@@ -25,7 +25,7 @@ Done means:
 
 ## Context — measured 2026-12-09
 
-Read-only, at flywheel-dag `60b6d71` and cryptocogs `471c189`, CMake 4.4.5; normalised code lines as in plan
+Read-only, at flywheel-dag `6535776` and cryptocogs `6e19068`, CMake 4.4.5; normalised code lines as in plan
 repo-file-checks:
 
 | File | flywheel-dag | cryptocogs | Shared |
@@ -272,12 +272,12 @@ and what the reviews added:
 
 - **Step 5** (`af835db`, tag `v0.4.0`): the README lists the module and the two checks. The CI run dispatched on the
   tag passed. The README names its example trees without `build/` before them, since its own presets check reads it.
-- **Step 6** (flywheel-dag `73c36db`, `eef49cc`, `958cb15`, flywheel-dag#108): as planned. Mac: relwithdebinfo 144 of
+- **Step 6** (flywheel-dag `1ff3729`, `0a80d9a`, `9a66405`, flywheel-dag#108): as planned. Mac: relwithdebinfo 144 of
   144 with the clang-tidy gate on, asan 95 of 95, tsan 94 of 94; `ubuntu-dev`: relwithdebinfo 144 of 144 with the gate
   on, the benchmark's invariants the same, asan 96 of 96, tsan 94 of 94. Each tree lost `test_platform_name` only.
   Every tree on disk passes the copy's guard with its name, record and mode on its own host. `CMakePresets.json` and
   `README.md` did not change.
-- **Step 7** (cryptocogs `4f9bb64`, `d55fdd6`, `91cc9b9`, cryptocogs#115): as planned. The listings, and every visible
+- **Step 7** (cryptocogs `8249466`, `78ff5bb`, `d0129e9`, cryptocogs#115): as planned. The listings, and every visible
   preset's resolved values on the three hosts, are the same before and after, on the Mac and in `ubuntu-dev`. Mac:
   release 817 of 817, debug 817 of 817, asan 820 of 820, tsan 819 of 819; `ubuntu-dev`: release, asan and tsan the
   same, clang-tidy 120 of 120. Every tree on disk passes the copy's guard on its own host, and kept its record. The
