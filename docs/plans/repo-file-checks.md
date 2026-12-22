@@ -283,11 +283,11 @@ What could go wrong:
 
 ## Outcome
 
-- **Step 0** (`857dbb0`). Rob approved the plans of D1 with their recommended options; plan shared-build-tooling's Roadmap
+- **Step 0** (`8ce1afe`). Rob approved the plans of D1 with their recommended options; plan shared-build-tooling's Roadmap
   names them.
-- **Steps 1 to 5** (`07de66b`, `49ccfa2`, `e2b0294`, `98722bd`, `a9e16ac`; a review's fixes in `8c3f481`). Each was
+- **Steps 1 to 5** (`d9bb131`, `32404c1`, `3a271fb`, `7d8b93c`, `d94ed61`; a review's fixes in `20c68db`). Each was
   written by an agent in a worktree of its own and taken onto `main` one at a time, the full ctest passing on the Mac
-  after each; at `8c3f481` it passes on the Mac and in `ubuntu-dev`, 18 of 18.
+  after each; at `20c68db` it passes on the Mac and in `ubuntu-dev`, 18 of 18.
   - The floor (23 fixture cases): 26 hand-made changes failed them, among them a call read in one case only, the README
     rule dropped, `.claude/` read, each other skipped directory read, and only a file's first call read. A call counts
     wherever `VERSION` stands among its arguments, and a refusal names the file and line.
@@ -302,7 +302,7 @@ What could go wrong:
   - The package version (38 cases, `test_package_version`): `REFUSED` ignored, and 33 more, failed them. Beyond D6 it
     refuses the series before the major (`M-1`) when the major is not 0, and reads a request's missing minor or patch as
     0, as `find_package` does.
-  - A fresh review's findings were fixed in `8c3f481`, each with a case that a change restoring the old behaviour fails: a
+  - A fresh review's findings were fixed in `20c68db`, each with a case that a change restoring the old behaviour fails: a
     relative `SOURCE_DIR` read nothing in the floor check; a lint was found per line and not per command; `test_ci_paths`
     passes `READS=CLAUDE.md;LICENSE`, since `test_payload` reads `LICENSE`; the skip lists skipped files named `build*` at
     the top; and macOS and Linux gave different verdicts, since CMake's glob ignores case on macOS only (CMake files and
@@ -311,7 +311,7 @@ What could go wrong:
   - Not held, by design: a `.claude/CLAUDE.md`, since `.claude/` holds worktrees' copies of a checkout and is skipped.
   - Found on the way and opened: build-tools#8 (a case of `test_strict_flags` passes one file where it means two) and
     build-tools#9 (`check_non_target_directives` skips a top-level file named `build*`, and its walk depends on case).
-- **Step 6** (`5ea672f`). The README lists the five checks, what each holds and its parameters.
+- **Step 6** (`349b597`). The README lists the five checks, what each holds and its parameters.
   [v0.2.0](https://github.com/tomlin256/build-tools/releases/tag/v0.2.0) is tagged and released, Latest; its notes say
   what a project changes at the pin move. The full ctest passed on the Mac and in `ubuntu-dev` before the tag, 18 of 18,
   and the CI run dispatched on the tag passed on both runners

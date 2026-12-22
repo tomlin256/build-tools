@@ -427,18 +427,18 @@ What could go wrong:
 
 ## Outcome
 
-- **Step 0** (`4eedaaf`). The roadmap's issues are build-tools#2 to build-tools#6; the repository has no milestones.
-- **Step 1** (`0b58082`). Passed on the Mac and in `ubuntu-dev`, and its CI run succeeded. CI configures with
+- **Step 0** (`2edaac5`). The roadmap's issues are build-tools#2 to build-tools#6; the repository has no milestones.
+- **Step 1** (`49ee871`). Passed on the Mac and in `ubuntu-dev`, and its CI run succeeded. CI configures with
   `-Werror=author -Werror=deprecated`. A scratch `VERSION` that disagrees with the tree fails `test_version`.
-- **Step 2** (`3c590c9`). Twelve hand-made changes to scratch copies of `vendor.cmake`, `check_copy` and `check_copy_tag`
+- **Step 2** (`54836f1`). Twelve hand-made changes to scratch copies of `vendor.cmake`, `check_copy` and `check_copy_tag`
   each fail `test_copy`, the two that the step names among them.
-- **Step 3** (`0f3e75e`, `efe71fb`). A guard that allows a second copy of the same version, one that compares unresolved
-  paths and one that never refuses each fail `test_one_copy`. `0f3e75e` was pushed over a failed `test_copy` in
+- **Step 3** (`f85d3c8`, `e0bebf2`). A guard that allows a second copy of the same version, one that compares unresolved
+  paths and one that never refuses each fail `test_one_copy`. `f85d3c8` was pushed over a failed `test_copy` in
   `ubuntu-dev`, because the command that ran it lost the exit status in a pipe. The cause was the container's bind
   mount: a process that enters a directory removed and made again under the same name can fail to read its working
-  directory (a plain `cd` and `pwd` failed 11 times in 300). `efe71fb` gives `check_copy_tag` and the tests a new
+  directory (a plain `cd` and `pwd` failed 11 times in 300). `e0bebf2` gives `check_copy_tag` and the tests a new
   directory name each run; the full ctest then passed 40 runs in 40 there.
-- **Step 4** (`b5a24fe`). The five tests pass on the Mac, in `ubuntu-dev` (10 runs) and with CMake 4.5.1 on the Mac, where the
+- **Step 4** (`ffd65e8`). The five tests pass on the Mac, in `ubuntu-dev` (10 runs) and with CMake 4.5.1 on the Mac, where the
   cases of the 4.5 category run too. Eleven hand-made changes fail their tests, among them `COMPILE` given to an
   `INTERFACE` library, a fetched dependency not left out, and a directive in the module (4.5.1). One change that dropped a
   check of how an `EXEMPT` entry is written survived, since an entry written wrongly matches no file and is refused anyway;
@@ -447,12 +447,12 @@ What could go wrong:
   - `test_cmake_diagnostics` has no skip for a CMake before 4.4: it fails there, where the strict flags do nothing;
   - `check_strict_flags` takes `SOURCE_DIR` and `FILES` relative to it;
   - `test_one_copy` also requires every module to include the guard before anything else.
-- **Before v0.1.0**, an untagged copy of `b5a24fe` was tried in scratch clones. In flywheel-dag's, with Step 6's edits,
+- **Before v0.1.0**, an untagged copy of `ffd65e8` was tried in scratch clones. In flywheel-dag's, with Step 6's edits,
   the full build passed, and ctest but for `test_build_tools_copy`, which refuses an untagged copy; with CMake 4.5.1 its
   `test_strict_configure` passed too. In cryptocogs' clone, with the copy added and nothing else changed, its script tests
   passed but for two that need a built tree and its own directive scanner, which reads the copy and which Step 7
   replaces.
-- **Step 5** (`fe0e82f`, tag `v0.1.0`). The GitHub Release is published as Latest. The version is `0.1.0` by D5. The
+- **Step 5** (`8173d4f`, tag `v0.1.0`). The GitHub Release is published as Latest. The version is `0.1.0` by D5. The
   release commit changed documents only, so its push started no run; the run dispatched on the tag succeeded on both
   runners (8 of 8 tests on CMake 4.5.1, its one annotation a notice of macOS queue times). A copy written from the pushed
   tag passes `check_copy`, and `check_copy_tag` against GitHub.
@@ -462,14 +462,14 @@ What could go wrong:
   changes arrived with the copy. On the push, clang-tidy and both jobs of the CI workflow passed. Its nightly `tsan` job
   was already failing before this step, on a test that the step does not touch (flywheel-dag#90): the runner's x86_64
   GCC 15.2.0 is a compiler that `ubuntu-dev` does not have.
-- **Step 7** (`de4a49e`, `73afc71`, tag `v0.1.1`; cryptocogs `f326e29`, cryptocogs#109, plan take-build-tools there).
+- **Step 7** (`5b3cc80`, `7f60aea`, tag `v0.1.1`; cryptocogs `f326e29`, cryptocogs#109, plan take-build-tools there).
   The step took v0.1.1, not the v0.1.0 of its title. The guard takes a second copy's module that is the first's, and
   `vendor.cmake` refuses a copy that a repository would take only in part; eight hand-made changes to the guard and six
   to `vendor.cmake` each fail their tests. v0.1.1 is a patch by D5: no argument, parameter or matched message changes,
   and the payload differs from v0.1.0 in the guard and `VERSION`. It passed on the Mac (CMake 4.4.5 and 4.5.1) and in
-  `ubuntu-dev` (10 runs), and the CI run of `73afc71` on both runners. In cryptocogs every compile and link argument is as
+  `ubuntu-dev` (10 runs), and the CI run of `7f60aea` on both runners. In cryptocogs every compile and link argument is as
   before, a sanitized parent's too, and the full build and ctest pass on the Mac and, in `ubuntu-dev`, in every
   configuration its workflows build. flywheel-dag stays at v0.1.0, which it includes at the top level only.
-- **Step 8**: build-tools' `CLAUDE.md` has the layout, the commands and the rules (`1ad3745`). Each project's `CLAUDE.md`
+- **Step 8**: build-tools' `CLAUDE.md` has the layout, the commands and the rules (`a8d4d43`). Each project's `CLAUDE.md`
   says that its copy is never edited; flywheel-dag's README and cryptocogs' `docs/dev-recipes.md` say how to move the
   tag. build-tools#1 is closed with a comment that names the releases and the two projects' commits.

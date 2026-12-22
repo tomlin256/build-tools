@@ -174,14 +174,14 @@ What could go wrong:
 
 ## Outcome
 
-- **Step 1** (`f8a5247`, review fixes `80ae4c3`): `build_tools_get_warning_flags` and `test_warnings`, 193 cases, pass on
+- **Step 1** (`ac77ed7`, review fixes `9d735ab`): `build_tools_get_warning_flags` and `test_warnings`, 193 cases, pass on
   the Mac and in `ubuntu-dev`. Deviation from D1: an empty `<compiler-id>` is refused, not given an empty list. CMake leaves
   the id empty before `project()` enables C++, where a call is a mistake, and for a compiler that it cannot identify, which
   build-tools does not support; the message names both. A call with the wrong number of arguments, or an empty `<out>`, is
   refused too, and `<as-errors>` is read as `if(<variable>)` reads a value, as a project's `if(<option>)` does. The review
   found no wrong list (540 ids and values against both projects; only ARMClang and XLClang lose the list, as planned) and
   eight changes that the table missed, each now a case.
-- **Step 2** (`b601eb8`, `b557d46`, `8bbe374`, review fixes `3e01ea9`): `check_warning_flags` and its fixtures, 160 cases.
+- **Step 2** (`4b3b5f4`, `8cc985b`, `3c0236f`, review fixes `99dcd43`): `check_warning_flags` and its fixtures, 160 cases.
   It grew past D2:
   - a project's unit carries no `-w`, `--no-warnings`, `--warning-suppression-mappings`, no argument that starts with
     `-Wno-` and none that sets a warning's level to 0 or none, wherever it stands: GCC gives a more specific option
@@ -200,7 +200,7 @@ What could go wrong:
   Every Mac tree of both projects passes, as do the trees that their `check_warning_option` scripts make and the arm64
   Linux trees on disk. Their smallest trees hold 42 and 107 of the project's units, so the takes pass `MIN_UNITS` 20 and
   50, which a few deleted tests cannot fail.
-- **Step 3** (`7f8840b`, review fixes `defc2f1`): `check_workflow_options` and its fixtures, 90 cases. It grew past D3:
+- **Step 3** (`46e9286`, review fixes `06db2e8`): `check_workflow_options` and its fixtures, 90 cases. It grew past D3:
   - the comments it sets aside are YAML's. A shell's comment in a `run:` block is code: bash, pwsh and cmd each read a `#`
     as a letter in places of their own (after a `\` that ends a line, inside quotes), which let a workflow pass the option
     while the check read a comment. The check reads YAML so far as to find its comments, and reads as code a line that it
@@ -211,7 +211,7 @@ What could go wrong:
 
   The fixtures hold workflows of their own, not copies of the projects', which named no option. Both projects' workflows
   pass, and so do their trees with `BINARY_DIR`. The check is 690 lines and its fixtures take 1 s.
-- **Step 4** (`68a8a2f`, tag `v0.5.0`): the README lists the module and the two checks with their parameters, and the
+- **Step 4** (`8d55556`, tag `v0.5.0`): the README lists the module and the two checks with their parameters, and the
   release's notes say what a project does at the pin move. The CI runs of the push and of the tag passed.
 - **Step 5** (flywheel-dag `e713461`, `f384da0`, flywheel-dag#112): as planned. Every Mac tree's `compile_commands.json`
   is byte for byte the one before. Mac: relwithdebinfo 145 of 145 with the clang-tidy gate on, release 93 of 93, debug

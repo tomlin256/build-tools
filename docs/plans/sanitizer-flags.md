@@ -201,13 +201,13 @@ Steps 1–3 landed on 2026-12-10, each step's commits gated on the Mac (CMake 4.
 21 tests in both. A fresh review read each step; its findings were fixed in the same step. What the steps hold beyond
 D2 and their own lists:
 
-- **Step 1** (`4cfe854`, review fixes in `97d7f8d`). `test_sanitizer_flags` holds 35 cases: the table, 20 refused modes
+- **Step 1** (`4ffbb7e`, review fixes in `dbb5836`). `test_sanitizer_flags` holds 35 cases: the table, 20 refused modes
   (`off`, `adress`, `" asan"`, `FALSE` and `0` among them), `OPTION_NAME` missing and empty, and an unknown argument.
   Each case compares every variable of its script before and after the call, so the function is seen to set only the
   caller's two, and one case configures the header's example with the generator of the tree (`-DGENERATOR`). On
   scratch copies, every hand-made change to the module fails a test, the done line's two among them: `test_one_copy`
   catches the guard's include moved, and `test_payload` a floor in the module.
-- **Step 2** (`91107b7`, `97d7f8d`, `4d411be`). The test is `test_sanitizer_canary`, as the other tests are named for
+- **Step 2** (`46db8f7`, `dbb5836`, `74a71d4`). The test is `test_sanitizer_canary`, as the other tests are named for
   what they test. 18 cases. Two rules beyond D2:
   - An `EXPECT` that matches an empty output is refused, since it would pass a canary that stopped with no report.
   - `CANARY` must be the full path of a file that exists and is not a directory. It is refused before anything runs,
@@ -218,7 +218,7 @@ D2 and their own lists:
   stand-ins write a mark file, so a refused canary is seen not to have run. A stop by a signal with no report, and a
   report after other output, are cases. Every hand-made change to the runner fails the fixtures, the done line's two
   among them.
-- **Step 3** (`9dbcb37`, `5617110`, `e213a06`, `5baaca4`, `81a1113`). `test_sanitizer_coverage` holds 74 cases. Beyond D2
+- **Step 3** (`086618b`, `5109bd0`, `5640b06`, `56db6ba`, `0fec4f8`). `test_sanitizer_coverage` holds 74 cases. Beyond D2
   and Step 3's list:
   - **Negations.** An argument after one of the mode's options that undoes it is refused, as `-fsanitize-recover=all`
     after `-fno-sanitize-recover=undefined` or `-fomit-frame-pointer` after `-fno-omit-frame-pointer`, and the same
@@ -230,7 +230,7 @@ D2 and their own lists:
     came from, and a container's tree read from the Mac would name paths that are not there. The directories that
     `TargetDirectories.txt` lists are read wherever they are, so a fetched dependency's binary directory under a
     `FETCHCONTENT_BASE_DIR` outside the tree is read. A rule that refused a listed directory outside `BUILD_DIR`
-    (`5baaca4`) would have refused that layout, and `81a1113` replaced it.
+    (`56db6ba`) would have refused that layout, and `0fec4f8` replaced it.
   - **Reporting.** `MODE` is checked before the module is included, and every problem is reported in one run, with no
     cap.
   - **Speed.** The database is split at CMake's entry boundaries and each entry parsed alone. A database that does not
@@ -246,7 +246,7 @@ D2 and their own lists:
 
 Steps 4–7 landed on 2026-12-10:
 
-- **Step 4.** v0.3.0: release commit `92b2d06`, an annotated tag, and a GitHub Release, Latest. Its notes say what a
+- **Step 4.** v0.3.0: release commit `1fdac0c`, an annotated tag, and a GitHub Release, Latest. Its notes say what a
   project changes at the pin move and what a project that includes the module below the top level needs of a parent's
   copy (D5). CI dispatched on the tag passed on both legs, macOS and Ubuntu.
 - **Step 5.** flywheel-dag `ae9d04d`

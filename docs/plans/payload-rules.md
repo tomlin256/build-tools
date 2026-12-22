@@ -119,7 +119,7 @@ What could go wrong:
 
 ## Outcome
 
-- **Step 1** (`e0e2fc1`, with a review's fix in `8c3f481`). `test_payload` reads the 13 files of the payload and passes;
+- **Step 1** (`8814b36`, with a review's fix in `20c68db`). `test_payload` reads the 13 files of the payload and passes;
   `test_payload_fixtures` passes its 35 cases and a dotfile case. The full ctest passes on the Mac (`debug-macos-arm64`)
   and in `ubuntu-dev` (`debug-linux-arm64`), 18 of 18. Rule 4 holds a call that data below `checks/` makes to the floor
   too, as D2 says, though data need not make one.
@@ -130,5 +130,5 @@ What could go wrong:
   the payload line not anchored, taken twice, or missing; a missing entry or an empty directory passing; lines counted
   from 0; a range or `FATAL_ERROR` accepted; every dotfile skipped. A fresh review found the dotfile case missing; the
   rest held.
-- CI: the run on the v0.2.0 tag, whose commit `5ea672f` holds both commits, passed on both runners
+- CI: the run on the v0.2.0 tag, whose commit `349b597` holds both commits, passed on both runners
   ([run 48635288696](https://github.com/tomlin256/build-tools/actions/runs/48635288696)).

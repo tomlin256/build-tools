@@ -212,7 +212,7 @@ What could go wrong:
 Steps 1 to 4 landed as planned, each with a fresh review whose findings were fixed in the same step. The deviations
 and what the reviews added:
 
-- **Step 1** (`2d2b0a1`, review fixes `59d561b`). `test_platform` holds 212 cases (186 before the review). A
+- **Step 1** (`3eef84c`, review fixes `c763fab`). `test_platform` holds 212 cases (186 before the review). A
   differential run over 293,700 combinations of name, host, record and mode gave the module the verdicts of both
   projects' functions. Two hand-made changes survive, both equivalent: removing the record before every write, after
   which the write leaves the same entry; and reading the name from `CMAKE_CURRENT_BINARY_DIR`, which
@@ -226,7 +226,7 @@ and what the reviews added:
     "do nothing" when included: it defines the functions and stops a configure with a second copy that differs.
   - A tree whose record is given empty on the command line (`-D<RECORD>=`) is recorded on that configure; the projects'
     blocks recorded it one configure later.
-- **Step 2** (`798e3be`, review fixes `8e924ff` and `70801fd`). `test_presets_fixtures` holds 103 cases; 121 hand-made
+- **Step 2** (`4196746`, review fixes `b6df29b` and `d680ec4`). `test_presets_fixtures` holds 103 cases; 121 hand-made
   changes all fail it. Beyond D3:
   - CMake takes a cache variable from the first parent in a preset's `inherits`, so `base` and the host presets set no
     `cacheVariables` and inherit nothing: otherwise `base`'s build type would beat a kind's, whatever order a pair
@@ -248,7 +248,7 @@ and what the reviews added:
     or follows a `/`, so `rebuild/x` is not read and `out/build/x` is.
   - Before Step 4, run read-only: flywheel-dag's file and `README.md` pass; cryptocogs' file is refused with 55 problems,
     all of the shape of its build and test presets, which Step 7 rewrites; a copy of it with those rewritten passes.
-- **Step 3** (`d405f1c`, review fixes `4b939d8`). Beyond D4:
+- **Step 3** (`cb9752a`, review fixes `346203a`). Beyond D4:
   - A refusal is a configure that fails in its configure step, which CMake ends with "Configuring incomplete, errors
     occurred!". With Ninja, a root that returns before `project()` fails at its generate step instead, and that is no
     refusal. `test_tree_name_fixtures` passes in a Ninja tree as in a Makefiles one.
@@ -261,7 +261,7 @@ and what the reviews added:
     timeout.
   - The review configured scratch copies of flywheel-dag and cryptocogs with the copy's guard called as Steps 6 and 7
     call it: all 15 cases held for each, with Unix Makefiles and with Ninja.
-- **Step 4** (`c8cfe7f`, `09d2622`). `test_tree_name` passes the tree's `CMAKE_CXX_COMPILER` in `CONFIGURE_ARGS` with
+- **Step 4** (`7f60b33`, `886f0e4`). `test_tree_name` passes the tree's `CMAKE_CXX_COMPILER` in `CONFIGURE_ARGS` with
   `-DBUILD_TESTING=OFF`, since the root's header says that the tests hand this tree's compiler to what they configure.
   - `cmake --list-presets=all`, `cmake --build --list-presets` and `ctest --list-presets` list the same before and
     after, on the Mac and in `ubuntu-dev`. `ctest -N` gains `test_presets` and `test_tree_name` and loses nothing. The
@@ -270,7 +270,7 @@ and what the reviews added:
     `debug-macos-arm64`. `build/debug-macos-arm64` recorded `macos-arm64` on its next configure.
   - `README.md` passed the README rule unchanged.
 
-- **Step 5** (`b679e3e`, tag `v0.4.0`): the README lists the module and the two checks. The CI run dispatched on the
+- **Step 5** (`af835db`, tag `v0.4.0`): the README lists the module and the two checks. The CI run dispatched on the
   tag passed. The README names its example trees without `build/` before them, since its own presets check reads it.
 - **Step 6** (flywheel-dag `73c36db`, `eef49cc`, `958cb15`, flywheel-dag#108): as planned. Mac: relwithdebinfo 144 of
   144 with the clang-tidy gate on, asan 95 of 95, tsan 94 of 94; `ubuntu-dev`: relwithdebinfo 144 of 144 with the gate

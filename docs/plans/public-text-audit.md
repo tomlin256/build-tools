@@ -38,7 +38,7 @@ into a project.
 
 | Item | Fact |
 |---|---|
-| build-tools | 1.0.0 at `127f7dc`; tests are `cmake -P` scripts registered in `tests/CMakeLists.txt`; CI runs `ctest` on `ubuntu-latest` and `macos-latest` (`.github/workflows/ci.yml`) |
+| build-tools | 1.0.0 at `f1c2577`; tests are `cmake -P` scripts registered in `tests/CMakeLists.txt`; CI runs `ctest` on `ubuntu-latest` and `macos-latest` (`.github/workflows/ci.yml`) |
 | Python and pipenv | Mac: Python 3.14.2, pipenv 2025.0.4. `ubuntu-dev`: Python 3.12.3, and neither pipenv nor pipx (`docker exec ubuntu-dev bash -lc 'which python3 pipenv pipx'`) |
 | The checker | Standard library only. Its hook bakes absolute paths to a Python interpreter, to the script and to the lists. Its tests of the mechanism use real private names as fixtures, so they cannot be copied here; the tests that read the shipped lists stay with the lists |
 | Hooks today | build-tools, cryptocogs, flywheel-dag and Rectangle have one; rbfx and IXWebSocket have none |

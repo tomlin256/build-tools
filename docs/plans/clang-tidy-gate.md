@@ -350,11 +350,11 @@ What could go wrong:
 
 ### Steps 1 to 4 (2026-12-14)
 
-- **Commits.** Step 1: fe3b4d3, and 6fd97e9, which makes `test_clang_tidy_module`'s file that is not a program on the
+- **Commits.** Step 1: 20ba019, and 1635321, which makes `test_clang_tidy_module`'s file that is not a program on the
   host's own filesystem, since on `ubuntu-dev`'s bind mount `access(X_OK)` reports every file as executable. Step 2:
-  21d06f0. Step 3: be46db7. Step 4: f3fd694. A read-only review of each step followed, and a fix of what it found:
-  addd60c (Step 2), 246b129 and 6951dda (Step 4), 400eb2d and 122d1aa (Steps 1 and 3). A second review, of the
-  module's fix, found more, fixed in aa8898f and 1497598.
+  a48fed3. Step 3: 162753a. Step 4: fd8cec8. A read-only review of each step followed, and a fix of what it found:
+  4b8487d (Step 2), e079c68 and b8f16cf (Step 4), fe2c7e3 and 56ec776 (Steps 1 and 3). A second review, of the
+  module's fix, found more, fixed in a4c08a3 and 9b90775.
 - **Where the decisions changed.** Each change closes a defect that a review measured.
   - D4 and D6: the functions are `build_tools_get_clang_tidy` and `build_tools_add_clang_tidy_tests`, after the
     repository's rule, `build_tools_<verb>()`; the text above keeps the names it was approved with.
@@ -391,9 +391,9 @@ What could go wrong:
 
 ### Step 5 (2026-12-14)
 
-- **Commits.** c675179: `BUILD_TOOLS_CLANG_TIDY`, `clang_tidy_gate`, `.github/workflows/clang-tidy.yml` and
-  `test_ci_clang_tidy`; 6972a6d: the root refuses the option where its tests are off (`test_clang_tidy_option`), and a
-  release runs both workflows on its tag. The workflow's first run, on c675179, passed. At 1497598 the full ctest passes
+- **Commits.** 3e6a222: `BUILD_TOOLS_CLANG_TIDY`, `clang_tidy_gate`, `.github/workflows/clang-tidy.yml` and
+  `test_ci_clang_tidy`; 1de2a21: the root refuses the option where its tests are off (`test_clang_tidy_option`), and a
+  release runs both workflows on its tag. The workflow's first run, on 3e6a222, passed. At 9b90775 the full ctest passes
   with the gate on, 37 tests, on the Mac with Homebrew's clang-tidy 23.1.7 and in `ubuntu-dev` with 23.1.6.
 - **The gate.** `clang_tidy_gate` configures 8 stubs with the tool and holds each `clang_tidy_` test's verdict by name
   (104 cases, 4 s): a clean stub passes; a defect in a unit fails that unit's test; a filter that does not admit the own
@@ -412,10 +412,10 @@ What could go wrong:
   One rule of the copy bit both: an `EXCLUDE` directory must exist whatever the tool, and each project's
   strict-configure test configures a copy of its root with the tests off and without that directory, so each makes the
   call only where its tests are on. The release's notes say so.
-- **v1.0.0** is 380be2b, tagged and published as Latest on 2026-12-15. The CI and clang-tidy runs dispatched on the tag
+- **v1.0.0** is d36663f, tagged and published as Latest on 2026-12-15. The CI and clang-tidy runs dispatched on the tag
   passed, CI on both runners and the clang-tidy job, every step; their one annotation is a notice of macOS queue
-  times. The CI runs of 122d1aa, c675179, 6972a6d and aa8898f failed only because their macOS job never got a
-  runner, as GitHub's annotation says ("not acquired by Runner of type hosted"); the runs of 1497598 and 380be2b passed
+  times. The CI runs of 56ec776, 3e6a222, 1de2a21 and a4c08a3 failed only because their macOS job never got a
+  runner, as GitHub's annotation says ("not acquired by Runner of type hosted"); the runs of 9b90775 and d36663f passed
   on both runners.
 - **Step 7** (flywheel-dag `e6aa2a4`, flywheel-dag#113, plan take_build_tools_clang_tidy_gate_plan there): the gate has
   52 tests on both hosts before and after, the same 45 units, each named by its path. The full build and ctest pass on
